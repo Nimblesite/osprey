@@ -3,13 +3,262 @@
 
 namespace allbindings;
 
-fn exerciseViews_8() = {
+fn exerciseViews_54() = {
+    let _ = ferroviews::pointerOverImage(value: "")
+    let _ = ferroviews::pointerOverPlaceholderGlyph(value: "")
+    let _ = ferroviews::pointerOverPlaceholderImage(value: "")
+    let _ = ferroviews::points(value: "")
+    let _ = ferroviews::popupTakesFocusFromNativeControl(value: false)
+    let _ = ferroviews::position(value: ferroui::NotificationPositionTopLeft)
+    let _ = ferroviews::power(value: 0.0)
+    let _ = ferroviews::preeditText(value: "")
+    let _ = ferroviews::preeditTextCursorPosition(value: 0)
+    let _ = ferroviews::preferSmallImage(value: false)
+    let _ = ferroviews::prefixText(value: "")
+    let _ = ferroviews::previousButtonVisibility(value: ferroui::PagerControlButtonVisibilityVisible)
+    let _ = ferroviews::previousButtonVisibilityPipsPagerButtonVisibility(value: ferroui::PipsPagerButtonVisibilityVisible)
+    let _ = ferroviews::primaryButtonCommandParameter(value: "")
+    0
+}
+fn exerciseViews_55() = {
+    let _ = ferroviews::primaryButtonText(value: "")
+    let _ = ferroviews::primaryCommands(value: "")
+    let _ = ferroviews::progress(value: 0.0)
+    let _ = ferroviews::progressTextFormat(value: "")
+    let _ = ferroviews::pullDirection(value: ferroui::PullDirectionTopToBottom)
+    let _ = ferroviews::radius(value: 0.0)
+    let _ = ferroviews::radiusX(value: 0.0)
+    let _ = ferroviews::radiusXText(value: "")
+    let _ = ferroviews::radiusY(value: 0.0)
+    let _ = ferroviews::radiusYText(value: "")
+    let _ = ferroviews::recognizesAccessKey(value: false)
+    let _ = ferroviews::rect(value: "")
+    let _ = ferroviews::refreshVisualizerSize(value: "")
+    let _ = ferroviews::relativePanelAbove(value: "")
+    0
+}
+fn exerciseViews_56() = {
+    let _ = ferroviews::relativePanelAlignBottomWith(value: "")
+    let _ = ferroviews::relativePanelAlignBottomWithPanel(value: false)
+    let _ = ferroviews::relativePanelAlignHorizontalCenterWith(value: "")
+    let _ = ferroviews::relativePanelAlignHorizontalCenterWithPanel(value: false)
+    let _ = ferroviews::relativePanelAlignLeftWith(value: "")
+    let _ = ferroviews::relativePanelAlignLeftWithPanel(value: false)
+    let _ = ferroviews::relativePanelAlignRightWith(value: "")
+    let _ = ferroviews::relativePanelAlignRightWithPanel(value: false)
+    let _ = ferroviews::relativePanelAlignTopWith(value: "")
+    let _ = ferroviews::relativePanelAlignTopWithPanel(value: false)
+    let _ = ferroviews::relativePanelAlignVerticalCenterWith(value: "")
+    let _ = ferroviews::relativePanelAlignVerticalCenterWithPanel(value: false)
+    let _ = ferroviews::relativePanelBelow(value: "")
+    let _ = ferroviews::relativePanelLeftOf(value: "")
+    0
+}
+fn exerciseViews_57() = {
+    let _ = ferroviews::relativePanelRightOf(value: "")
+    let _ = ferroviews::relativeTransform(value: "")
+    let _ = ferroviews::renderAtScale(value: 0.0)
+    let _ = ferroviews::renderTransform(value: "")
+    let _ = ferroviews::renderTransformOrigin(value: "")
+    let _ = ferroviews::reorderMode(value: ferroui::ListViewReorderModeDisabled)
+    let _ = ferroviews::repeatBehavior(value: "")
+    let _ = ferroviews::requestedThemeVariant(value: "")
+    let _ = ferroviews::reservedSpace(value: "")
+    let _ = ferroviews::resetOnPrompt(value: false)
+    let _ = ferroviews::resetOnSpace(value: false)
+    let _ = ferroviews::resizeBehavior(value: ferroui::GridResizeBehaviorBasedOnAlignment)
+    let _ = ferroviews::resizeDirection(value: ferroui::GridResizeDirectionAuto)
+    let _ = ferroviews::revealBrushIsContainer(value: false)
+    0
+}
+fn exerciseViews_58() = {
+    let _ = ferroviews::revealBrushState(value: ferroui::RevealBrushStateNormal)
+    let _ = ferroviews::revealPassword(value: false)
+    let _ = ferroviews::reverseOrder(value: false)
+    let _ = ferroviews::richDocument(value: "")
+    let _ = ferroviews::rightHeader(value: "")
+    let _ = ferroviews::rightIndent(value: 0.0)
+    let _ = ferroviews::rotationAngle(value: 0.0)
+    let _ = ferroviews::rowBackground(value: "")
+    let _ = ferroviews::rowSpacing(value: 0.0)
+    let _ = ferroviews::rows(value: 0)
+    let _ = ferroviews::safeAreaPadding(value: "")
+    let _ = ferroviews::scaleX(value: 0.0)
+    let _ = ferroviews::scaleY(value: 0.0)
+    let _ = ferroviews::scrollContentPresenterHorizontalSnapPointsAlignment(value: ferroui::SnapPointsAlignmentNear)
+    0
+}
+fn exerciseViews_59() = {
+    let _ = ferroviews::scrollContentPresenterHorizontalSnapPointsType(value: ferroui::SnapPointsTypeNone)
+    let _ = ferroviews::scrollContentPresenterIsScrollChainingEnabled(value: false)
+    let _ = ferroviews::scrollContentPresenterVerticalSnapPointsAlignment(value: ferroui::SnapPointsAlignmentNear)
+    let _ = ferroviews::scrollContentPresenterVerticalSnapPointsType(value: ferroui::SnapPointsTypeNone)
+    let _ = ferroviews::scrollStartDistance(value: 0)
+    let _ = ferroviews::scrollViewerAllowAutoHide(value: false)
+    let _ = ferroviews::scrollViewerBringIntoViewOnFocusChange(value: false)
+    let _ = ferroviews::scrollViewerHorizontalScrollBarVisibility(value: ferroui::ScrollBarVisibilityDisabled)
+    let _ = ferroviews::scrollViewerHorizontalSnapPointsAlignment(value: ferroui::SnapPointsAlignmentNear)
+    let _ = ferroviews::scrollViewerHorizontalSnapPointsType(value: ferroui::SnapPointsTypeNone)
+    let _ = ferroviews::scrollViewerIsDeferredScrollingEnabled(value: false)
+    let _ = ferroviews::scrollViewerIsScrollChainingEnabled(value: false)
+    let _ = ferroviews::scrollViewerIsScrollInertiaEnabled(value: false)
+    let _ = ferroviews::scrollViewerVerticalScrollBarVisibility(value: ferroui::ScrollBarVisibilityDisabled)
+    0
+}
+fn exerciseViews_60() = {
+    let _ = ferroviews::scrollViewerVerticalSnapPointsAlignment(value: ferroui::SnapPointsAlignmentNear)
+    let _ = ferroviews::scrollViewerVerticalSnapPointsType(value: ferroui::SnapPointsTypeNone)
+    let _ = ferroviews::secondIncrement(value: 0)
+    let _ = ferroviews::secondaryButtonCommandParameter(value: "")
+    let _ = ferroviews::secondaryButtonText(value: "")
+    let _ = ferroviews::secondaryCommands(value: "")
+    let _ = ferroviews::segments(value: "")
+    let _ = ferroviews::selectedDate(value: "")
+    let _ = ferroviews::selectedDateFormat(value: ferroui::CalendarDatePickerFormatLong)
+    let _ = ferroviews::selectedIndex(value: 0)
+    let _ = ferroviews::selectedItem(value: "")
+    let _ = ferroviews::selectedItems(value: "")
+    let _ = ferroviews::selectedPageIndex(value: 0)
+    let _ = ferroviews::selectedText(value: "")
+    0
+}
+fn exerciseViews_61() = {
+    let _ = ferroviews::selectedTime(value: "")
+    let _ = ferroviews::selectedValue(value: "")
+    let _ = ferroviews::selectedValueBinding(value: "")
+    let _ = ferroviews::selectingItemsControlIsSelected(value: false)
+    let _ = ferroviews::selectionBrush(value: "")
+    let _ = ferroviews::selectionEnd(value: 0)
+    let _ = ferroviews::selectionFollowsFocus(value: ferroui::NavigationViewSelectionFollowsFocusDisabled)
+    let _ = ferroviews::selectionForegroundBrush(value: "")
+    let _ = ferroviews::selectionHighlightColor(value: "")
+    let _ = ferroviews::selectionHighlightColorWhenNotFocused(value: "")
+    let _ = ferroviews::selectionMode(value: "")
+    let _ = ferroviews::selectionModeListViewSelectionMode(value: ferroui::ListViewSelectionModeNone)
+    let _ = ferroviews::selectionModeCalendarSelectionMode(value: ferroui::CalendarSelectionModeSingleDate)
+    let _ = ferroviews::selectionStart(value: 0)
+    0
+}
+fn exerciseViews_62() = {
+    let _ = ferroviews::selectsOnInvoked(value: false)
+    let _ = ferroviews::severity(value: ferroui::InfoBarSeverityInformational)
+    let _ = ferroviews::shadowDepth(value: 0.0)
+    let _ = ferroviews::shouldLoop(value: false)
+    let _ = ferroviews::shouldUseOverlayLayer(value: false)
+    let _ = ferroviews::showActivated(value: false)
+    let _ = ferroviews::showButtonSpinner(value: false)
+    let _ = ferroviews::showDelay(value: "")
+    let _ = ferroviews::showError(value: false)
+    let _ = ferroviews::showGridLines(value: false)
+    let _ = ferroviews::showInTaskbar(value: false)
+    let _ = ferroviews::showMode(value: ferroui::FlyoutShowModeStandard)
+    let _ = ferroviews::showPaused(value: false)
+    let _ = ferroviews::showProgressText(value: false)
+    0
+}
+fn exerciseViews_63() = {
+    let _ = ferroviews::showSelectionHighlight(value: false)
+    let _ = ferroviews::showsPreview(value: false)
+    let _ = ferroviews::showsScrollingPlaceholders(value: false)
+    let _ = ferroviews::singleSelectionFollowsFocus(value: false)
+    let _ = ferroviews::size(value: "")
+    let _ = ferroviews::sizeToContent(value: "")
+    let _ = ferroviews::smallChange(value: 0.0)
+    let _ = ferroviews::smallerPaneToggleButtonWidth(value: 0.0)
+    let _ = ferroviews::snapsTo(value: ferroui::SliderSnapsToStepValues)
+    let _ = ferroviews::snapsToDevicePixels(value: false)
+    let _ = ferroviews::sortCycle(value: ferroui::TableViewSortCycleAscendingDescendingNone)
+    let _ = ferroviews::sortDirection(value: ferroui::TableViewSortDirectionNone)
+    let _ = ferroviews::sortMemberPath(value: "")
+    let _ = ferroviews::source(value: "")
+    0
+}
+fn exerciseViews_64() = {
+    let _ = ferroviews::sourcePageType(value: "")
+    let _ = ferroviews::sourceRect(value: "")
+    let _ = ferroviews::spacing(value: 0.0)
+    let _ = ferroviews::speedRatio(value: 0.0)
+    let _ = ferroviews::spinButtonPlacementMode(value: ferroui::NumberBoxSpinButtonPlacementModeHidden)
+    let _ = ferroviews::spreadMethod(value: ferroui::GradientSpreadMethodPad)
+    let _ = ferroviews::springiness(value: 0.0)
+    let _ = ferroviews::startAngle(value: 0.0)
+    let _ = ferroviews::startPoint(value: "")
+    let _ = ferroviews::staysOpenOnClick(value: false)
+    let _ = ferroviews::stepFrequency(value: 0.0)
+    let _ = ferroviews::storyboardTargetName(value: "")
+    let _ = ferroviews::storyboardTargetProperty(value: "")
+    let _ = ferroviews::stretch(value: ferroui::StretchNone)
+    0
+}
+fn exerciseViews_65() = {
+    let _ = ferroviews::stretchDirection(value: ferroui::StretchDirectionUpOnly)
+    let _ = ferroviews::stroke(value: "")
+    let _ = ferroviews::strokeDashOffset(value: 0.0)
+    let _ = ferroviews::strokeJoin(value: ferroui::PenLineJoinBevel)
+    let _ = ferroviews::strokeLineCap(value: ferroui::PenLineCapFlat)
+    let _ = ferroviews::strokeMiterLimit(value: 0.0)
+    let _ = ferroviews::strokeOffset(value: 0.0)
+    let _ = ferroviews::strokeOffsetUnit(value: ferroui::TextDecorationUnitFontRecommended)
+    let _ = ferroviews::strokeThickness(value: 0.0)
+    let _ = ferroviews::strokeThicknessUnit(value: ferroui::TextDecorationUnitFontRecommended)
+    let _ = ferroviews::subtitle(value: "")
+    let _ = ferroviews::suffixText(value: "")
+    let _ = ferroviews::sweepAngle(value: 0.0)
+    let _ = ferroviews::sweepDirection(value: ferroui::SweepDirectionCounterClockwise)
+    0
+}
+fn exerciseViews_66() = {
+    let _ = ferroviews::symbol(value: ferroui::SymbolPrevious)
+    let _ = ferroviews::tabIndex(value: 0)
+    let _ = ferroviews::tabItemsSource(value: "")
+    let _ = ferroviews::tabPlacement(value: ferroui::TabPlacementAuto)
+    let _ = ferroviews::tabStops(value: "")
+    let _ = ferroviews::tabStripFooter(value: "")
+    let _ = ferroviews::tabStripHeader(value: "")
+    let _ = ferroviews::tabStripPlacement(value: ferroui::DockLeft)
+    let _ = ferroviews::tabWidthMode(value: ferroui::TabViewWidthModeEqual)
+    let _ = ferroviews::tabbedPageIsTabEnabled(value: false)
+    let _ = ferroviews::tag(value: "")
+    let _ = ferroviews::targetName(value: "")
+    let _ = ferroviews::targetTheme(value: ferroui::ApplicationThemeLight)
+    let _ = ferroviews::templatedControlIsTemplateFocusTarget(value: false)
+    0
+}
+fn exerciseViews_67() = {
+    let _ = ferroviews::text(value: "")
+    let _ = ferroviews::textAlignment(value: ferroui::TextAlignmentLeft)
+    let _ = ferroviews::textBlockBaselineOffset(value: 0.0)
+    let _ = ferroviews::textBlockLayoutRoundingPlacement(value: ferroui::TextLayoutRoundingPlacementBelow)
+    let _ = ferroviews::textBlockLineHeight(value: 0.0)
+    let _ = ferroviews::textBlockLineSpacing(value: 0.0)
+    let _ = ferroviews::textBlockMaxLines(value: 0)
+    let _ = ferroviews::textBlockTextAlignment(value: ferroui::TextAlignmentLeft)
+    let _ = ferroviews::textBlockTextLineBounds(value: ferroui::TextLineBoundsFull)
+    let _ = ferroviews::textBlockTextWrapping(value: ferroui::TextWrappingNoWrap)
+    let _ = ferroviews::textBoxLineHeight(value: 0.0)
+    let _ = ferroviews::textBoxTextAlignment(value: ferroui::TextAlignmentLeft)
+    let _ = ferroviews::textBoxTextWrapping(value: ferroui::TextWrappingNoWrap)
+    let _ = ferroviews::textDecorations(value: "")
+    0
+}
+fn exerciseViews_68() = {
+    let _ = ferroviews::textElementFontFamily(value: "")
+    let _ = ferroviews::textElementFontFeatures(value: "")
+    let _ = ferroviews::textElementFontSize(value: 0.0)
+    let _ = ferroviews::textElementFontStretch(value: ferroui::FontStretchNormal)
+    let _ = ferroviews::textElementFontStyle(value: ferroui::FontStyleNormal)
+    let _ = ferroviews::textElementFontWeight(value: "")
+    let _ = ferroviews::textElementForeground(value: "")
+    let _ = ferroviews::textElementLanguage(value: "")
     let _ = ferroviews::textElementLetterSpacing(value: 0.0)
     let _ = ferroviews::textIndent(value: 0.0)
     let _ = ferroviews::textInputOptionsAutoCapitalization(value: false)
     let _ = ferroviews::textInputOptionsContentType(value: ferroui::TextInputContentTypeNormal)
     let _ = ferroviews::textInputOptionsIsSensitive(value: false)
     let _ = ferroviews::textInputOptionsLowercase(value: false)
+    0
+}
+fn exerciseViews_69() = {
     let _ = ferroviews::textInputOptionsMultiline(value: false)
     let _ = ferroviews::textInputOptionsReturnKeyType(value: ferroui::TextInputReturnKeyTypeDefault)
     let _ = ferroviews::textInputOptionsShowSuggestions(value: false)
@@ -24,6 +273,9 @@ fn exerciseViews_8() = {
     let _ = ferroviews::textSearchText(value: "")
     let _ = ferroviews::textSearchTextBinding(value: "")
     let _ = ferroviews::textStyleOverrides(value: "")
+    0
+}
+fn exerciseViews_70() = {
     let _ = ferroviews::textWrapping(value: ferroui::TextWrappingNoWrap)
     let _ = ferroviews::thickness(value: 0.0)
     let _ = ferroviews::threshold(value: 0.0)
@@ -38,6 +290,9 @@ fn exerciseViews_8() = {
     let _ = ferroviews::tintTransitionDuration(value: "")
     let _ = ferroviews::title(value: "")
     let _ = ferroviews::titleBarIsDragRegion(value: false)
+    0
+}
+fn exerciseViews_71() = {
     let _ = ferroviews::to(value: "")
     let _ = ferroviews::toNumber(value: 0.0)
     let _ = ferroviews::toggleType(value: ferroui::MenuItemToggleTypeNone)
@@ -52,6 +307,9 @@ fn exerciseViews_8() = {
     let _ = ferroviews::toolTipShouldUseOverlayLayer(value: false)
     let _ = ferroviews::toolTipShowDelay(value: 0)
     let _ = ferroviews::toolTipShowOnDisabled(value: false)
+    0
+}
+fn exerciseViews_72() = {
     let _ = ferroviews::toolTipTip(value: "")
     let _ = ferroviews::toolTipVerticalOffset(value: 0.0)
     let _ = ferroviews::toolTipText(value: "")
@@ -66,6 +324,9 @@ fn exerciseViews_8() = {
     let _ = ferroviews::transparencyBackgroundFallback(value: "")
     let _ = ferroviews::transparencyLevelHint(value: "")
     let _ = ferroviews::typographyAnnotationAlternates(value: 0)
+    0
+}
+fn exerciseViews_73() = {
     let _ = ferroviews::typographyCapitalSpacing(value: false)
     let _ = ferroviews::typographyCapitals(value: ferroui::FontCapitalsNormal)
     let _ = ferroviews::typographyCaseSensitiveForms(value: false)
@@ -80,6 +341,9 @@ fn exerciseViews_8() = {
     let _ = ferroviews::typographyHistoricalForms(value: false)
     let _ = ferroviews::typographyHistoricalLigatures(value: false)
     let _ = ferroviews::typographyKerning(value: false)
+    0
+}
+fn exerciseViews_74() = {
     let _ = ferroviews::typographyMathematicalGreek(value: false)
     let _ = ferroviews::typographyNumeralAlignment(value: ferroui::FontNumeralAlignmentNormal)
     let _ = ferroviews::typographyNumeralStyle(value: ferroui::FontNumeralStyleNormal)
@@ -94,6 +358,9 @@ fn exerciseViews_8() = {
     let _ = ferroviews::typographyStylisticSet13(value: false)
     let _ = ferroviews::typographyStylisticSet14(value: false)
     let _ = ferroviews::typographyStylisticSet15(value: false)
+    0
+}
+fn exerciseViews_75() = {
     let _ = ferroviews::typographyStylisticSet16(value: false)
     let _ = ferroviews::typographyStylisticSet17(value: false)
     let _ = ferroviews::typographyStylisticSet18(value: false)
@@ -108,6 +375,9 @@ fn exerciseViews_8() = {
     let _ = ferroviews::typographyStylisticSet8(value: false)
     let _ = ferroviews::typographyStylisticSet9(value: false)
     let _ = ferroviews::typographyVariants(value: ferroui::FontVariantsNormal)
+    0
+}
+fn exerciseViews_76() = {
     let _ = ferroviews::underlineStyle(value: ferroui::UnderlineStyleNone)
     let _ = ferroviews::undoLimit(value: 0)
     let _ = ferroviews::unsetGlyph(value: "")
@@ -122,11 +392,11 @@ fn exerciseViews_8() = {
     let _ = ferroviews::validSpinDirection(value: "")
     let _ = ferroviews::validationMode(value: ferroui::NumberBoxValidationModeInvalidInputOverwritten)
     let _ = ferroviews::value(value: "")
-    let _ = ferroviews::valueNumber(value: 0.0)
-    let _ = ferroviews::valueMemberBinding(value: "")
     0
 }
-fn exerciseViews_9() = {
+fn exerciseViews_77() = {
+    let _ = ferroviews::valueNumber(value: 0.0)
+    let _ = ferroviews::valueMemberBinding(value: "")
     let _ = ferroviews::variableSizedWrapGridColumnSpan(value: 0)
     let _ = ferroviews::variableSizedWrapGridRowSpan(value: 0)
     let _ = ferroviews::verticalAlignment(value: ferroui::VerticalAlignmentStretch)
@@ -139,6 +409,9 @@ fn exerciseViews_9() = {
     let _ = ferroviews::verticalScrollChainMode(value: ferroui::ScrollingChainModeAuto)
     let _ = ferroviews::verticalScrollMode(value: ferroui::ScrollingScrollModeEnabled)
     let _ = ferroviews::verticalScrollRailMode(value: ferroui::ScrollingRailModeEnabled)
+    0
+}
+fn exerciseViews_78() = {
     let _ = ferroviews::verticalSpacing(value: 0.0)
     let _ = ferroviews::viewboxOf(value: "")
     let _ = ferroviews::viewport(value: "")
@@ -153,6 +426,9 @@ fn exerciseViews_9() = {
     let _ = ferroviews::widthText(value: "")
     let _ = ferroviews::win32PropertiesNonClientHitTestResult(value: ferroui::Win32HitTestValueNowhere)
     let _ = ferroviews::win32PropertiesWindowCornerPreference(value: ferroui::WindowCornerPreferenceDefault)
+    0
+}
+fn exerciseViews_79() = {
     let _ = ferroviews::windowDecorationPropertiesElementRole(value: ferroui::WindowDecorationsElementRoleNone)
     let _ = ferroviews::windowDecorations(value: ferroui::WindowDecorationsNone)
     let _ = ferroviews::windowDrawnDecorationsTitleBarDecorations(value: "")
@@ -167,6 +443,9 @@ fn exerciseViews_9() = {
     let _ = ferroviews::x11PropertiesWmClass(value: "")
     let _ = ferroviews::xyFocusNavigationModes(value: "")
     let _ = ferroviews::xamlAmbientLightIsTarget(value: false)
+    0
+}
+fn exerciseViews_80() = {
     let _ = ferroviews::y(value: 0.0)
     let _ = ferroviews::yearFormat(value: "")
     let _ = ferroviews::yearVisible(value: false)
@@ -181,204 +460,5 @@ fn exerciseViews_9() = {
     let _ = ferroviews::shoulderNavigationEnabled(value: ferroui::NavigationViewShoulderNavigationEnabledWhenSelectionFollowsFocus)
     let _ = ferroviews::isTextScaleFactorEnabled(value: false)
     let _ = ferroviews::textElementIsTextScaleFactorEnabled(value: false)
-    let _ = ferroviews::systemNavigationManagerIsBackGestureEnabled(value: false)
-    let _ = ferroviews::platformPickerUseSystemPicker(value: false)
-    let _ = ferroviews::createOptions(value: "")
-    let _ = ferroviews::decodePixelHeight(value: 0)
-    let _ = ferroviews::decodePixelType(value: ferroui::DecodePixelTypePhysical)
-    let _ = ferroviews::decodePixelWidth(value: 0)
-    let _ = ferroviews::uriSource(value: "")
-    let _ = ferroviews::textMenuUseSystemMenu(value: false)
-    let _ = ferroviews::topLevelAutoInputPanePadding(value: false)
-    let _ = ferroviews::platformMenuUseSystemMenu(value: false)
-    let _ = ferroviews::autofillGroup(value: "")
-    let _ = ferroviews::autofillIsEnabled(value: false)
-    let _ = ferroviews::backdropEffect(value: "")
-    let _ = ferroviews::backdropEffectBoundsSource(value: ferroui::BackdropEffectBoundsSourceLayout)
-    let _ = ferroviews::backdropEffectCache(value: ferroui::BackdropEffectCacheDefault)
-    let _ = ferroviews::fontVariations(value: "")
-    let _ = ferroviews::textElementFontVariations(value: "")
-    let _ = ferroviews::xyFocusIsFocusEngaged(value: false)
-    let _ = ferroviews::xyFocusIsFocusEngagementEnabled(value: false)
-    let _ = ferroviews::onAccessKey(message: 0)
-    let _ = ferroviews::onAccessKeyPressed(message: 0)
-    let _ = ferroviews::onBackRequested(message: 0)
-    let _ = ferroviews::onBeginningEdit(message: 0)
-    let _ = ferroviews::onCellEditEnding(message: 0)
-    let _ = ferroviews::onClick(message: 0)
-    let _ = ferroviews::onClosed(message: 0)
-    let _ = ferroviews::onClosing(message: 0)
-    let _ = ferroviews::onCollapsed(message: 0)
-    let _ = ferroviews::onCollapsing(message: 0)
-    let _ = ferroviews::onContextCanceled(message: 0)
-    let _ = ferroviews::onContextMenuOpening(message: 0)
-    let _ = ferroviews::onContextRequested(message: 0)
-    let _ = ferroviews::onCopyingToClipboard(message: 0)
-    let _ = ferroviews::onCuttingToClipboard(message: 0)
-    let _ = ferroviews::onDoubleTapped(message: 0)
-    let _ = ferroviews::onDragCompleted(message: 0)
-    let _ = ferroviews::onDragDelta(message: 0)
-    let _ = ferroviews::onDragEnter(message: 0)
-    let _ = ferroviews::onDragLeave(message: 0)
-    let _ = ferroviews::onDragOver(message: 0)
-    let _ = ferroviews::onDragStarted(message: 0)
-    let _ = ferroviews::onDrop(message: 0)
-    let _ = ferroviews::onExpanded(message: 0)
-    let _ = ferroviews::onExpanding(message: 0)
-    let _ = ferroviews::onGettingFocus(message: 0)
-    let _ = ferroviews::onGotFocus(message: 0)
-    let _ = ferroviews::onHolding(message: 0)
-    let _ = ferroviews::onHorizontalSnapPointsChanged(message: 0)
-    let _ = ferroviews::onImageFailed(message: 0)
-    let _ = ferroviews::onImageOpened(message: 0)
-    let _ = ferroviews::onIsCheckedChanged(message: 0)
-    let _ = ferroviews::onIsSelectedChanged(message: 0)
-    let _ = ferroviews::onIsTextTrimmedChanged(message: 0)
-    let _ = ferroviews::onKeyDown(message: 0)
-    let _ = ferroviews::onKeyUp(message: 0)
-    let _ = ferroviews::onLoaded(message: 0)
-    let _ = ferroviews::onLosingFocus(message: 0)
-    let _ = ferroviews::onLostFocus(message: 0)
-    let _ = ferroviews::onNotificationClosed(message: 0)
-    let _ = ferroviews::onOpened(message: 0)
-    let _ = ferroviews::onOpening(message: 0)
-    let _ = ferroviews::onPageNavigationSystemBackButtonPressed(message: 0)
-    let _ = ferroviews::onPaneClosed(message: 0)
-    let _ = ferroviews::onPaneClosing(message: 0)
-    let _ = ferroviews::onPaneOpened(message: 0)
-    let _ = ferroviews::onPaneOpening(message: 0)
     0
 }
-fn exerciseViews_10() = {
-    let _ = ferroviews::onPastingFromClipboard(message: 0)
-    let _ = ferroviews::onPinch(message: 0)
-    let _ = ferroviews::onPinchEnded(message: 0)
-    let _ = ferroviews::onPointerCaptureChanging(message: 0)
-    let _ = ferroviews::onPointerCaptureLost(message: 0)
-    let _ = ferroviews::onPointerEntered(message: 0)
-    let _ = ferroviews::onPointerEnteredItem(message: 0)
-    let _ = ferroviews::onPointerExited(message: 0)
-    let _ = ferroviews::onPointerExitedItem(message: 0)
-    let _ = ferroviews::onPointerMoved(message: 0)
-    let _ = ferroviews::onPointerPressed(message: 0)
-    let _ = ferroviews::onPointerReleased(message: 0)
-    let _ = ferroviews::onPointerTouchPadGestureMagnify(message: 0)
-    let _ = ferroviews::onPointerTouchPadGestureRotate(message: 0)
-    let _ = ferroviews::onPointerTouchPadGestureSwipe(message: 0)
-    let _ = ferroviews::onPointerWheelChanged(message: 0)
-    let _ = ferroviews::onPullGesture(message: 0)
-    let _ = ferroviews::onPullGestureEnded(message: 0)
-    let _ = ferroviews::onQuerySubmitted(message: 0)
-    let _ = ferroviews::onRefreshCompleted(message: 0)
-    let _ = ferroviews::onRefreshRequested(message: 0)
-    let _ = ferroviews::onRefreshStarted(message: 0)
-    let _ = ferroviews::onRefreshStateChanged(message: 0)
-    let _ = ferroviews::onRequestBringIntoView(message: 0)
-    let _ = ferroviews::onRightTapped(message: 0)
-    let _ = ferroviews::onScrollChanged(message: 0)
-    let _ = ferroviews::onScrollGesture(message: 0)
-    let _ = ferroviews::onScrollGestureEnded(message: 0)
-    let _ = ferroviews::onScrollGestureInertiaStarting(message: 0)
-    let _ = ferroviews::onSelectedIndexChanged(message: 0)
-    let _ = ferroviews::onSelectionChanged(message: 0)
-    let _ = ferroviews::onSelectionChanging(message: 0)
-    let _ = ferroviews::onSizeChanged(message: 0)
-    let _ = ferroviews::onSorted(message: 0)
-    let _ = ferroviews::onSpin(message: 0)
-    let _ = ferroviews::onSubmenuOpened(message: 0)
-    let _ = ferroviews::onSwipeGesture(message: 0)
-    let _ = ferroviews::onSwipeGestureEnded(message: 0)
-    let _ = ferroviews::onTapped(message: 0)
-    let _ = ferroviews::onTemplateApplied(message: 0)
-    let _ = ferroviews::onTextChanged(message: 0)
-    let _ = ferroviews::onTextChanging(message: 0)
-    let _ = ferroviews::onTextCompositionChanged(message: 0)
-    let _ = ferroviews::onTextCompositionEnded(message: 0)
-    let _ = ferroviews::onTextCompositionStarted(message: 0)
-    let _ = ferroviews::onTextInput(message: 0)
-    let _ = ferroviews::onTextInputMethodClientRequested(message: 0)
-    let _ = ferroviews::onToggleRequested(message: 0)
-    let _ = ferroviews::onToolTipClosing(message: 0)
-    let _ = ferroviews::onToolTipOpening(message: 0)
-    let _ = ferroviews::onTransitionCompleted(message: 0)
-    let _ = ferroviews::onUnloaded(message: 0)
-    let _ = ferroviews::onValueChanged(message: 0)
-    let _ = ferroviews::onVerticalSnapPointsChanged(message: 0)
-    let _ = ferroviews::onWindowClosed(message: 0)
-    let _ = ferroviews::onWindowOpened(message: 0)
-    let _ = ferroviews::onTextInputMethodClientRequeryRequested(message: 0)
-    let _ = ferroviews::onBackGestureCancelled(message: 0)
-    let _ = ferroviews::onBackGestureProgressed(message: 0)
-    let _ = ferroviews::onBackGestureStarted(message: 0)
-    let _ = ferroviews::raiseBackRequestedAt(key: 999999)
-    let _ = ferroviews::raiseClickAt(key: 999999)
-    let _ = ferroviews::raiseClosedAt(key: 999999)
-    let _ = ferroviews::raiseClosingAt(key: 999999)
-    let _ = ferroviews::raiseCollapsedAt(key: 999999)
-    let _ = ferroviews::raiseContextCanceledAt(key: 999999)
-    let _ = ferroviews::raiseCopyingToClipboardAt(key: 999999)
-    let _ = ferroviews::raiseCuttingToClipboardAt(key: 999999)
-    let _ = ferroviews::raiseExpandedAt(key: 999999)
-    let _ = ferroviews::raiseHorizontalSnapPointsChangedAt(key: 999999)
-    let _ = ferroviews::raiseImageOpenedAt(key: 999999)
-    let _ = ferroviews::raiseIsCheckedChangedAt(key: 999999)
-    let _ = ferroviews::raiseIsSelectedChangedAt(key: 999999)
-    let _ = ferroviews::raiseIsTextTrimmedChangedAt(key: 999999)
-    let _ = ferroviews::raiseLoadedAt(key: 999999)
-    let _ = ferroviews::raiseNotificationClosedAt(key: 999999)
-    let _ = ferroviews::raiseOpenedAt(key: 999999)
-    let _ = ferroviews::raiseOpeningAt(key: 999999)
-    let _ = ferroviews::raisePageNavigationSystemBackButtonPressedAt(key: 999999)
-    let _ = ferroviews::raisePaneClosedAt(key: 999999)
-    let _ = ferroviews::raisePaneOpenedAt(key: 999999)
-    let _ = ferroviews::raisePastingFromClipboardAt(key: 999999)
-    let _ = ferroviews::raisePointerEnteredItemAt(key: 999999)
-    let _ = ferroviews::raisePointerExitedItemAt(key: 999999)
-    let _ = ferroviews::raiseRefreshCompletedAt(key: 999999)
-    let _ = ferroviews::raiseRefreshStartedAt(key: 999999)
-    let _ = ferroviews::raiseSelectionChangedAt(key: 999999)
-    let _ = ferroviews::raiseSubmenuOpenedAt(key: 999999)
-    let _ = ferroviews::raiseTextChangedAt(key: 999999)
-    let _ = ferroviews::raiseToolTipClosingAt(key: 999999)
-    let _ = ferroviews::raiseUnloadedAt(key: 999999)
-    let _ = ferroviews::raiseVerticalSnapPointsChangedAt(key: 999999)
-    let _ = ferroviews::raiseWindowClosedAt(key: 999999)
-    let _ = ferroviews::raiseWindowOpenedAt(key: 999999)
-    0
-}
-fn exerciseViews() = {
-    let _ = exerciseViews_0()
-    let _ = exerciseViews_1()
-    let _ = exerciseViews_2()
-    let _ = exerciseViews_3()
-    let _ = exerciseViews_4()
-    let _ = exerciseViews_5()
-    let _ = exerciseViews_6()
-    let _ = exerciseViews_7()
-    let _ = exerciseViews_8()
-    let _ = exerciseViews_9()
-    let _ = exerciseViews_10()
-    1294
-}
-
-// Every ferroui.h function, never run: its declaration reaches the IR for scripts/tests/ferroui_abi.py.
-fn reachCallback0(_a0: int, _a1: int) = 0
-fn reachCallback1(_a0: int) = ferroui::nothing()
-fn reachCallback2(_a0: int) = 0
-fn reachCallback3(_a0: Ptr) = ferroui::nothing()
-fn reachCallback4(_a0: int, _a1: int, _a2: int32) = 0
-fn reachCallback5(_a0: int, _a1: string, _a2: int, _a3: int) = toInt32(0)
-fn reachCallback6(_a0: Ptr, _a1: int, _a2: int) = toInt32(0)
-fn reachCallback7(_a0: Ptr, _a1: int, _a2: float, _a3: float, _a4: Ptr, _a5: Ptr) = toInt32(0)
-fn reachCallback8(_a0: Ptr, _a1: int) = toInt32(0)
-fn reachCallback9(_a0: Ptr, _a1: int, _a2: int32) = toInt32(0)
-fn reachCallback10(_a0: Ptr, _a1: int, _a2: int32, _a3: int, _a4: int) = toInt32(0)
-fn reachCallback11(_a0: Ptr, _a1: int, _a2: int32, _a3: float, _a4: float, _a5: int) = toInt32(0)
-fn reachCallback12(_a0: Ptr, _a1: int, _a2: int32, _a3: float) = toInt32(0)
-fn reachCallback13(_a0: Ptr, _a1: int) = 0
-fn reachCallback14(_a0: int, _a1: int, _a2: int) = 0
-fn reachCallback15(_a0: int, _a1: int, _a2: string, _a3: string) = 0
-fn reachCallback16(_a0: Ptr, _a1: int, _a2: int32) = 0
-fn reachCallback17(_a0: int, _a1: int, _a2: float) = 0
-fn reachCallback18(_a0: Ptr, _a1: int, _a2: int) = 0
-fn reachCallback19(_a0: int, _a1: int, _a2: Ptr, _a3: int) = 0

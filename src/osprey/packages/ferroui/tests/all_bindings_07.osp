@@ -3,115 +3,7 @@
 
 namespace allbindings;
 
-fn exerciseAbi_18() = {
-    let _ = ferroui::inputScopeNameValueValue(value: ferroui::InputScopeNameValueDateDayNumber)
-    let _ = ferroui::inputScopeNameValueValue(value: ferroui::InputScopeNameValueDateYear)
-    let _ = ferroui::inputScopeNameValueValue(value: ferroui::InputScopeNameValueDigits)
-    let _ = ferroui::inputScopeNameValueValue(value: ferroui::InputScopeNameValueNumber)
-    let _ = ferroui::inputScopeNameValueValue(value: ferroui::InputScopeNameValuePassword)
-    let _ = ferroui::inputScopeNameValueValue(value: ferroui::InputScopeNameValueTelephoneNumber)
-    let _ = ferroui::inputScopeNameValueValue(value: ferroui::InputScopeNameValueTelephoneCountryCode)
-    let _ = ferroui::inputScopeNameValueValue(value: ferroui::InputScopeNameValueTelephoneAreaCode)
-    let _ = ferroui::inputScopeNameValueValue(value: ferroui::InputScopeNameValueTelephoneLocalNumber)
-    let _ = ferroui::inputScopeNameValueValue(value: ferroui::InputScopeNameValueTimeHour)
-    let _ = ferroui::inputScopeNameValueValue(value: ferroui::InputScopeNameValueTimeMinutesOrSeconds)
-    let _ = ferroui::inputScopeNameValueValue(value: ferroui::InputScopeNameValueNumberFullWidth)
-    let _ = ferroui::inputScopeNameValueValue(value: ferroui::InputScopeNameValueAlphanumericHalfWidth)
-    let _ = ferroui::inputScopeNameValueValue(value: ferroui::InputScopeNameValueAlphanumericFullWidth)
-    let _ = ferroui::inputScopeNameValueValue(value: ferroui::InputScopeNameValueHiragana)
-    let _ = ferroui::inputScopeNameValueValue(value: ferroui::InputScopeNameValueKatakanaHalfWidth)
-    let _ = ferroui::inputScopeNameValueValue(value: ferroui::InputScopeNameValueKatakanaFullWidth)
-    let _ = ferroui::inputScopeNameValueValue(value: ferroui::InputScopeNameValueHanja)
-    let _ = ferroui::inputScopeNameValueValue(value: ferroui::InputScopeNameValueHangulHalfWidth)
-    let _ = ferroui::inputScopeNameValueValue(value: ferroui::InputScopeNameValueHangulFullWidth)
-    let _ = ferroui::inputScopeNameValueValue(value: ferroui::InputScopeNameValueSearch)
-    let _ = ferroui::inputScopeNameValueValue(value: ferroui::InputScopeNameValueFormula)
-    let _ = ferroui::inputScopeNameValueValue(value: ferroui::InputScopeNameValueSearchIncremental)
-    let _ = ferroui::inputScopeNameValueValue(value: ferroui::InputScopeNameValueChineseHalfWidth)
-    let _ = ferroui::inputScopeNameValueValue(value: ferroui::InputScopeNameValueChineseFullWidth)
-    let _ = ferroui::inputScopeNameValueValue(value: ferroui::InputScopeNameValueNativeScript)
-    let _ = ferroui::inputScopeNameValueValue(value: ferroui::InputScopeNameValueText)
-    let _ = ferroui::inputScopeNameValueValue(value: ferroui::InputScopeNameValueChat)
-    let _ = ferroui::inputScopeNameValueValue(value: ferroui::InputScopeNameValueNameOrPhoneNumber)
-    let _ = ferroui::inputScopeNameValueValue(value: ferroui::InputScopeNameValueEmailNameOrAddress)
-    let _ = ferroui::inputScopeNameValueValue(value: ferroui::InputScopeNameValueMaps)
-    let _ = ferroui::inputScopeNameValueValue(value: ferroui::InputScopeNameValueNumericPassword)
-    let _ = ferroui::inputScopeNameValueValue(value: ferroui::InputScopeNameValueNumericPin)
-    let _ = ferroui::inputScopeNameValueValue(value: ferroui::InputScopeNameValueAlphanumericPin)
-    let _ = ferroui::inputScopeNameValueValue(value: ferroui::InputScopeNameValueFormulaNumber)
-    let _ = ferroui::inputScopeNameValueValue(value: ferroui::InputScopeNameValueChatWithoutEmoji)
-    let _ = ferroui::isOffscreenBehaviorValue(value: ferroui::IsOffscreenBehaviorDefault)
-    let _ = ferroui::isOffscreenBehaviorValue(value: ferroui::IsOffscreenBehaviorOnscreen)
-    let _ = ferroui::isOffscreenBehaviorValue(value: ferroui::IsOffscreenBehaviorOffscreen)
-    let _ = ferroui::isOffscreenBehaviorValue(value: ferroui::IsOffscreenBehaviorFromClip)
-    let _ = ferroui::itemsUpdatingScrollModeValue(value: ferroui::ItemsUpdatingScrollModeKeepItemsInView)
-    let _ = ferroui::itemsUpdatingScrollModeValue(value: ferroui::ItemsUpdatingScrollModeKeepScrollOffset)
-    let _ = ferroui::itemsUpdatingScrollModeValue(value: ferroui::ItemsUpdatingScrollModeKeepLastItemInView)
-    let _ = ferroui::keyValue(value: ferroui::KeyNone)
-    let _ = ferroui::keyValue(value: ferroui::KeyCancel)
-    let _ = ferroui::keyValue(value: ferroui::KeyBack)
-    let _ = ferroui::keyValue(value: ferroui::KeyTab)
-    let _ = ferroui::keyValue(value: ferroui::KeyLineFeed)
-    let _ = ferroui::keyValue(value: ferroui::KeyClear)
-    let _ = ferroui::keyValue(value: ferroui::KeyReturn)
-    let _ = ferroui::keyValue(value: ferroui::KeyPause)
-    let _ = ferroui::keyValue(value: ferroui::KeyCapsLock)
-    let _ = ferroui::keyValue(value: ferroui::KeyHangulMode)
-    let _ = ferroui::keyValue(value: ferroui::KeyJunjaMode)
-    let _ = ferroui::keyValue(value: ferroui::KeyFinalMode)
-    let _ = ferroui::keyValue(value: ferroui::KeyKanjiMode)
-    let _ = ferroui::keyValue(value: ferroui::KeyEscape)
-    let _ = ferroui::keyValue(value: ferroui::KeyImeConvert)
-    let _ = ferroui::keyValue(value: ferroui::KeyImeNonConvert)
-    let _ = ferroui::keyValue(value: ferroui::KeyImeAccept)
-    let _ = ferroui::keyValue(value: ferroui::KeyImeModeChange)
-    let _ = ferroui::keyValue(value: ferroui::KeySpace)
-    let _ = ferroui::keyValue(value: ferroui::KeyPageUp)
-    let _ = ferroui::keyValue(value: ferroui::KeyPageDown)
-    let _ = ferroui::keyValue(value: ferroui::KeyEnd)
-    let _ = ferroui::keyValue(value: ferroui::KeyHome)
-    let _ = ferroui::keyValue(value: ferroui::KeyLeft)
-    let _ = ferroui::keyValue(value: ferroui::KeyUp)
-    let _ = ferroui::keyValue(value: ferroui::KeyRight)
-    let _ = ferroui::keyValue(value: ferroui::KeyDown)
-    let _ = ferroui::keyValue(value: ferroui::KeySelect)
-    let _ = ferroui::keyValue(value: ferroui::KeyPrint)
-    let _ = ferroui::keyValue(value: ferroui::KeyExecute)
-    let _ = ferroui::keyValue(value: ferroui::KeySnapshot)
-    let _ = ferroui::keyValue(value: ferroui::KeyInsert)
-    let _ = ferroui::keyValue(value: ferroui::KeyDelete)
-    let _ = ferroui::keyValue(value: ferroui::KeyHelp)
-    let _ = ferroui::keyValue(value: ferroui::KeyD0)
-    let _ = ferroui::keyValue(value: ferroui::KeyD1)
-    let _ = ferroui::keyValue(value: ferroui::KeyD2)
-    let _ = ferroui::keyValue(value: ferroui::KeyD3)
-    let _ = ferroui::keyValue(value: ferroui::KeyD4)
-    let _ = ferroui::keyValue(value: ferroui::KeyD5)
-    let _ = ferroui::keyValue(value: ferroui::KeyD6)
-    let _ = ferroui::keyValue(value: ferroui::KeyD7)
-    let _ = ferroui::keyValue(value: ferroui::KeyD8)
-    let _ = ferroui::keyValue(value: ferroui::KeyD9)
-    let _ = ferroui::keyValue(value: ferroui::KeyA)
-    let _ = ferroui::keyValue(value: ferroui::KeyB)
-    let _ = ferroui::keyValue(value: ferroui::KeyC)
-    let _ = ferroui::keyValue(value: ferroui::KeyD)
-    let _ = ferroui::keyValue(value: ferroui::KeyE)
-    let _ = ferroui::keyValue(value: ferroui::KeyF)
-    let _ = ferroui::keyValue(value: ferroui::KeyG)
-    let _ = ferroui::keyValue(value: ferroui::KeyH)
-    let _ = ferroui::keyValue(value: ferroui::KeyI)
-    let _ = ferroui::keyValue(value: ferroui::KeyJ)
-    let _ = ferroui::keyValue(value: ferroui::KeyK)
-    let _ = ferroui::keyValue(value: ferroui::KeyL)
-    let _ = ferroui::keyValue(value: ferroui::KeyM)
-    let _ = ferroui::keyValue(value: ferroui::KeyN)
-    let _ = ferroui::keyValue(value: ferroui::KeyO)
-    let _ = ferroui::keyValue(value: ferroui::KeyP)
-    let _ = ferroui::keyValue(value: ferroui::KeyQ)
-    let _ = ferroui::keyValue(value: ferroui::KeyR)
-    let _ = ferroui::keyValue(value: ferroui::KeyS)
-    let _ = ferroui::keyValue(value: ferroui::KeyT)
-    let _ = ferroui::keyValue(value: ferroui::KeyU)
+fn exerciseAbi_162() = {
     let _ = ferroui::keyValue(value: ferroui::KeyV)
     let _ = ferroui::keyValue(value: ferroui::KeyW)
     let _ = ferroui::keyValue(value: ferroui::KeyX)
@@ -124,11 +16,11 @@ fn exerciseAbi_18() = {
     let _ = ferroui::keyValue(value: ferroui::KeyNumPad0)
     let _ = ferroui::keyValue(value: ferroui::KeyNumPad1)
     let _ = ferroui::keyValue(value: ferroui::KeyNumPad2)
-    0
-}
-fn exerciseAbi_19() = {
     let _ = ferroui::keyValue(value: ferroui::KeyNumPad3)
     let _ = ferroui::keyValue(value: ferroui::KeyNumPad4)
+    0
+}
+fn exerciseAbi_163() = {
     let _ = ferroui::keyValue(value: ferroui::KeyNumPad5)
     let _ = ferroui::keyValue(value: ferroui::KeyNumPad6)
     let _ = ferroui::keyValue(value: ferroui::KeyNumPad7)
@@ -143,6 +35,9 @@ fn exerciseAbi_19() = {
     let _ = ferroui::keyValue(value: ferroui::KeyF1)
     let _ = ferroui::keyValue(value: ferroui::KeyF2)
     let _ = ferroui::keyValue(value: ferroui::KeyF3)
+    0
+}
+fn exerciseAbi_164() = {
     let _ = ferroui::keyValue(value: ferroui::KeyF4)
     let _ = ferroui::keyValue(value: ferroui::KeyF5)
     let _ = ferroui::keyValue(value: ferroui::KeyF6)
@@ -157,6 +52,9 @@ fn exerciseAbi_19() = {
     let _ = ferroui::keyValue(value: ferroui::KeyF15)
     let _ = ferroui::keyValue(value: ferroui::KeyF16)
     let _ = ferroui::keyValue(value: ferroui::KeyF17)
+    0
+}
+fn exerciseAbi_165() = {
     let _ = ferroui::keyValue(value: ferroui::KeyF18)
     let _ = ferroui::keyValue(value: ferroui::KeyF19)
     let _ = ferroui::keyValue(value: ferroui::KeyF20)
@@ -171,6 +69,9 @@ fn exerciseAbi_19() = {
     let _ = ferroui::keyValue(value: ferroui::KeyLeftCtrl)
     let _ = ferroui::keyValue(value: ferroui::KeyRightCtrl)
     let _ = ferroui::keyValue(value: ferroui::KeyLeftAlt)
+    0
+}
+fn exerciseAbi_166() = {
     let _ = ferroui::keyValue(value: ferroui::KeyRightAlt)
     let _ = ferroui::keyValue(value: ferroui::KeyBrowserBack)
     let _ = ferroui::keyValue(value: ferroui::KeyBrowserForward)
@@ -185,6 +86,9 @@ fn exerciseAbi_19() = {
     let _ = ferroui::keyValue(value: ferroui::KeyMediaNextTrack)
     let _ = ferroui::keyValue(value: ferroui::KeyMediaPreviousTrack)
     let _ = ferroui::keyValue(value: ferroui::KeyMediaStop)
+    0
+}
+fn exerciseAbi_167() = {
     let _ = ferroui::keyValue(value: ferroui::KeyMediaPlayPause)
     let _ = ferroui::keyValue(value: ferroui::KeyLaunchMail)
     let _ = ferroui::keyValue(value: ferroui::KeySelectMedia)
@@ -199,6 +103,9 @@ fn exerciseAbi_19() = {
     let _ = ferroui::keyValue(value: ferroui::KeyOemTilde)
     let _ = ferroui::keyValue(value: ferroui::KeyAbntC1)
     let _ = ferroui::keyValue(value: ferroui::KeyAbntC2)
+    0
+}
+fn exerciseAbi_168() = {
     let _ = ferroui::keyValue(value: ferroui::KeyOemOpenBrackets)
     let _ = ferroui::keyValue(value: ferroui::KeyOemPipe)
     let _ = ferroui::keyValue(value: ferroui::KeyOemCloseBrackets)
@@ -213,6 +120,9 @@ fn exerciseAbi_19() = {
     let _ = ferroui::keyValue(value: ferroui::KeyDbeSbcsChar)
     let _ = ferroui::keyValue(value: ferroui::KeyDbeDbcsChar)
     let _ = ferroui::keyValue(value: ferroui::KeyOemBackTab)
+    0
+}
+fn exerciseAbi_169() = {
     let _ = ferroui::keyValue(value: ferroui::KeyDbeNoRoman)
     let _ = ferroui::keyValue(value: ferroui::KeyCrSel)
     let _ = ferroui::keyValue(value: ferroui::KeyExSel)
@@ -227,6 +137,9 @@ fn exerciseAbi_19() = {
     let _ = ferroui::keyValue(value: ferroui::KeyFnRightArrow)
     let _ = ferroui::keyValue(value: ferroui::KeyFnUpArrow)
     let _ = ferroui::keyValue(value: ferroui::KeyFnDownArrow)
+    0
+}
+fn exerciseAbi_170() = {
     let _ = ferroui::keyValue(value: ferroui::KeyMediaHome)
     let _ = ferroui::keyValue(value: ferroui::KeyMediaChannelList)
     let _ = ferroui::keyValue(value: ferroui::KeyMediaChannelRaise)
@@ -241,15 +154,15 @@ fn exerciseAbi_19() = {
     let _ = ferroui::keyValue(value: ferroui::KeyMediaOption)
     let _ = ferroui::keyValue(value: ferroui::KeyMediaInfo)
     let _ = ferroui::keyValue(value: ferroui::KeyMediaSearch)
+    0
+}
+fn exerciseAbi_171() = {
     let _ = ferroui::keyValue(value: ferroui::KeyMediaSubtitle)
     let _ = ferroui::keyValue(value: ferroui::KeyMediaTvGuide)
     let _ = ferroui::keyValue(value: ferroui::KeyMediaPreviousChannel)
     let _ = ferroui::keyValue(value: ferroui::KeyGamepadLeftShoulder)
     let _ = ferroui::keyValue(value: ferroui::KeyGamepadRightShoulder)
     let _ = ferroui::keyboardAcceleratorPlacementModeValue(value: ferroui::KeyboardAcceleratorPlacementModeAuto)
-    0
-}
-fn exerciseAbi_20() = {
     let _ = ferroui::keyboardAcceleratorPlacementModeValue(value: ferroui::KeyboardAcceleratorPlacementModeHidden)
     let _ = ferroui::keyboardNavigationModeValue(value: ferroui::KeyboardNavigationModeContinue)
     let _ = ferroui::keyboardNavigationModeValue(value: ferroui::KeyboardNavigationModeCycle)
@@ -258,6 +171,9 @@ fn exerciseAbi_20() = {
     let _ = ferroui::keyboardNavigationModeValue(value: ferroui::KeyboardNavigationModeNone)
     let _ = ferroui::keyboardNavigationModeValue(value: ferroui::KeyboardNavigationModeLocal)
     let _ = ferroui::lineSpacingRuleValue(value: ferroui::LineSpacingRuleUndefined)
+    0
+}
+fn exerciseAbi_172() = {
     let _ = ferroui::lineSpacingRuleValue(value: ferroui::LineSpacingRuleSingle)
     let _ = ferroui::lineSpacingRuleValue(value: ferroui::LineSpacingRuleOneAndHalf)
     let _ = ferroui::lineSpacingRuleValue(value: ferroui::LineSpacingRuleDouble)
@@ -272,6 +188,9 @@ fn exerciseAbi_20() = {
     let _ = ferroui::listViewReorderModeValue(value: ferroui::ListViewReorderModeEnabled)
     let _ = ferroui::listViewSelectionModeValue(value: ferroui::ListViewSelectionModeNone)
     let _ = ferroui::listViewSelectionModeValue(value: ferroui::ListViewSelectionModeSingle)
+    0
+}
+fn exerciseAbi_173() = {
     let _ = ferroui::listViewSelectionModeValue(value: ferroui::ListViewSelectionModeMultiple)
     let _ = ferroui::listViewSelectionModeValue(value: ferroui::ListViewSelectionModeExtended)
     let _ = ferroui::locationValue(value: ferroui::LocationLeft)
@@ -286,6 +205,9 @@ fn exerciseAbi_20() = {
     let _ = ferroui::markerStyleValue(value: ferroui::MarkerStyleNoNumber)
     let _ = ferroui::markerStyleValue(value: ferroui::MarkerStyleMinus)
     let _ = ferroui::markerTypeValue(value: ferroui::MarkerTypeNone)
+    0
+}
+fn exerciseAbi_174() = {
     let _ = ferroui::markerTypeValue(value: ferroui::MarkerTypeBullet)
     let _ = ferroui::markerTypeValue(value: ferroui::MarkerTypeArabic)
     let _ = ferroui::markerTypeValue(value: ferroui::MarkerTypeLowercaseEnglishLetter)
@@ -300,6 +222,9 @@ fn exerciseAbi_20() = {
     let _ = ferroui::markerTypeValue(value: ferroui::MarkerTypeSimplifiedChinese)
     let _ = ferroui::markerTypeValue(value: ferroui::MarkerTypeTraditionalChinese)
     let _ = ferroui::markerTypeValue(value: ferroui::MarkerTypeJapanSimplifiedChinese)
+    0
+}
+fn exerciseAbi_175() = {
     let _ = ferroui::markerTypeValue(value: ferroui::MarkerTypeJapanKorean)
     let _ = ferroui::markerTypeValue(value: ferroui::MarkerTypeArabicDictionary)
     let _ = ferroui::markerTypeValue(value: ferroui::MarkerTypeArabicAbjad)
@@ -314,6 +239,9 @@ fn exerciseAbi_20() = {
     let _ = ferroui::menuItemToggleTypeValue(value: ferroui::MenuItemToggleTypeRadio)
     let _ = ferroui::micaKindValue(value: ferroui::MicaKindBase)
     let _ = ferroui::micaKindValue(value: ferroui::MicaKindBaseAlt)
+    0
+}
+fn exerciseAbi_176() = {
     let _ = ferroui::navigationCacheModeValue(value: ferroui::NavigationCacheModeDisabled)
     let _ = ferroui::navigationCacheModeValue(value: ferroui::NavigationCacheModeRequired)
     let _ = ferroui::navigationCacheModeValue(value: ferroui::NavigationCacheModeEnabled)
@@ -328,6 +256,9 @@ fn exerciseAbi_20() = {
     let _ = ferroui::navigationViewPaneDisplayModeValue(value: ferroui::NavigationViewPaneDisplayModeTop)
     let _ = ferroui::navigationViewPaneDisplayModeValue(value: ferroui::NavigationViewPaneDisplayModeLeftCompact)
     let _ = ferroui::navigationViewPaneDisplayModeValue(value: ferroui::NavigationViewPaneDisplayModeLeftMinimal)
+    0
+}
+fn exerciseAbi_177() = {
     let _ = ferroui::navigationViewSelectionFollowsFocusValue(value: ferroui::NavigationViewSelectionFollowsFocusDisabled)
     let _ = ferroui::navigationViewSelectionFollowsFocusValue(value: ferroui::NavigationViewSelectionFollowsFocusEnabled)
     let _ = ferroui::navigationViewShoulderNavigationEnabledValue(value: ferroui::NavigationViewShoulderNavigationEnabledWhenSelectionFollowsFocus)
@@ -342,6 +273,9 @@ fn exerciseAbi_20() = {
     let _ = ferroui::notificationTypeValue(value: ferroui::NotificationTypeInformation)
     let _ = ferroui::notificationTypeValue(value: ferroui::NotificationTypeSuccess)
     let _ = ferroui::notificationTypeValue(value: ferroui::NotificationTypeWarning)
+    0
+}
+fn exerciseAbi_178() = {
     let _ = ferroui::notificationTypeValue(value: ferroui::NotificationTypeError)
     let _ = ferroui::numberBoxSpinButtonPlacementModeValue(value: ferroui::NumberBoxSpinButtonPlacementModeHidden)
     let _ = ferroui::numberBoxSpinButtonPlacementModeValue(value: ferroui::NumberBoxSpinButtonPlacementModeCompact)
@@ -356,6 +290,9 @@ fn exerciseAbi_20() = {
     let _ = ferroui::overscrollEffectValue(value: ferroui::OverscrollEffectRubberBand)
     let _ = ferroui::overscrollEffectValue(value: ferroui::OverscrollEffectNone)
     let _ = ferroui::pagerControlButtonVisibilityValue(value: ferroui::PagerControlButtonVisibilityVisible)
+    0
+}
+fn exerciseAbi_179() = {
     let _ = ferroui::pagerControlButtonVisibilityValue(value: ferroui::PagerControlButtonVisibilityHiddenOnEdge)
     let _ = ferroui::pagerControlButtonVisibilityValue(value: ferroui::PagerControlButtonVisibilityHidden)
     let _ = ferroui::pagerControlDisplayModeValue(value: ferroui::PagerControlDisplayModeAuto)
@@ -370,5 +307,158 @@ fn exerciseAbi_20() = {
     let _ = ferroui::penLineJoinValue(value: ferroui::PenLineJoinRound)
     let _ = ferroui::pipsPagerButtonVisibilityValue(value: ferroui::PipsPagerButtonVisibilityVisible)
     let _ = ferroui::pipsPagerButtonVisibilityValue(value: ferroui::PipsPagerButtonVisibilityVisibleOnPointerOver)
+    0
+}
+fn exerciseAbi_180() = {
+    let _ = ferroui::pipsPagerButtonVisibilityValue(value: ferroui::PipsPagerButtonVisibilityCollapsed)
+    let _ = ferroui::pipsPagerWrapModeValue(value: ferroui::PipsPagerWrapModeNone)
+    let _ = ferroui::pipsPagerWrapModeValue(value: ferroui::PipsPagerWrapModeWrap)
+    let _ = ferroui::pivotHeaderFocusVisualPlacementValue(value: ferroui::PivotHeaderFocusVisualPlacementItemHeaders)
+    let _ = ferroui::pivotHeaderFocusVisualPlacementValue(value: ferroui::PivotHeaderFocusVisualPlacementSelectedItemHeader)
+    let _ = ferroui::pivotSlideInAnimationGroupValue(value: ferroui::PivotSlideInAnimationGroupDefault)
+    let _ = ferroui::pivotSlideInAnimationGroupValue(value: ferroui::PivotSlideInAnimationGroupGroupOne)
+    let _ = ferroui::pivotSlideInAnimationGroupValue(value: ferroui::PivotSlideInAnimationGroupGroupTwo)
+    let _ = ferroui::pivotSlideInAnimationGroupValue(value: ferroui::PivotSlideInAnimationGroupGroupThree)
+    let _ = ferroui::placementModeValue(value: ferroui::PlacementModePointer)
+    let _ = ferroui::placementModeValue(value: ferroui::PlacementModeBottom)
+    let _ = ferroui::placementModeValue(value: ferroui::PlacementModeRight)
+    let _ = ferroui::placementModeValue(value: ferroui::PlacementModeLeft)
+    let _ = ferroui::placementModeValue(value: ferroui::PlacementModeTop)
+    0
+}
+fn exerciseAbi_181() = {
+    let _ = ferroui::placementModeValue(value: ferroui::PlacementModeCenter)
+    let _ = ferroui::placementModeValue(value: ferroui::PlacementModeAnchorAndGravity)
+    let _ = ferroui::placementModeValue(value: ferroui::PlacementModeTopEdgeAlignedLeft)
+    let _ = ferroui::placementModeValue(value: ferroui::PlacementModeTopEdgeAlignedRight)
+    let _ = ferroui::placementModeValue(value: ferroui::PlacementModeBottomEdgeAlignedLeft)
+    let _ = ferroui::placementModeValue(value: ferroui::PlacementModeBottomEdgeAlignedRight)
+    let _ = ferroui::placementModeValue(value: ferroui::PlacementModeLeftEdgeAlignedTop)
+    let _ = ferroui::placementModeValue(value: ferroui::PlacementModeLeftEdgeAlignedBottom)
+    let _ = ferroui::placementModeValue(value: ferroui::PlacementModeRightEdgeAlignedTop)
+    let _ = ferroui::placementModeValue(value: ferroui::PlacementModeRightEdgeAlignedBottom)
+    let _ = ferroui::placementModeValue(value: ferroui::PlacementModeCustom)
+    let _ = ferroui::pullDirectionValue(value: ferroui::PullDirectionTopToBottom)
+    let _ = ferroui::pullDirectionValue(value: ferroui::PullDirectionBottomToTop)
+    let _ = ferroui::pullDirectionValue(value: ferroui::PullDirectionLeftToRight)
+    0
+}
+fn exerciseAbi_182() = {
+    let _ = ferroui::pullDirectionValue(value: ferroui::PullDirectionRightToLeft)
+    let _ = ferroui::refreshVisualizerOrientationValue(value: ferroui::RefreshVisualizerOrientationAuto)
+    let _ = ferroui::refreshVisualizerOrientationValue(value: ferroui::RefreshVisualizerOrientationNormal)
+    let _ = ferroui::refreshVisualizerOrientationValue(value: ferroui::RefreshVisualizerOrientationRotate90DegreesCounterclockwise)
+    let _ = ferroui::refreshVisualizerOrientationValue(value: ferroui::RefreshVisualizerOrientationRotate270DegreesCounterclockwise)
+    let _ = ferroui::refreshVisualizerStateValue(value: ferroui::RefreshVisualizerStateIdle)
+    let _ = ferroui::refreshVisualizerStateValue(value: ferroui::RefreshVisualizerStatePeeking)
+    let _ = ferroui::refreshVisualizerStateValue(value: ferroui::RefreshVisualizerStateInteracting)
+    let _ = ferroui::refreshVisualizerStateValue(value: ferroui::RefreshVisualizerStatePending)
+    let _ = ferroui::refreshVisualizerStateValue(value: ferroui::RefreshVisualizerStateRefreshing)
+    let _ = ferroui::revealBrushStateValue(value: ferroui::RevealBrushStateNormal)
+    let _ = ferroui::revealBrushStateValue(value: ferroui::RevealBrushStatePointerOver)
+    let _ = ferroui::revealBrushStateValue(value: ferroui::RevealBrushStatePressed)
+    let _ = ferroui::richEditCharacterCasingValue(value: ferroui::RichEditCharacterCasingNormal)
+    0
+}
+fn exerciseAbi_183() = {
+    let _ = ferroui::richEditCharacterCasingValue(value: ferroui::RichEditCharacterCasingLower)
+    let _ = ferroui::richEditCharacterCasingValue(value: ferroui::RichEditCharacterCasingUpper)
+    let _ = ferroui::richEditClipboardFormatValue(value: ferroui::RichEditClipboardFormatAllFormats)
+    let _ = ferroui::richEditClipboardFormatValue(value: ferroui::RichEditClipboardFormatPlainText)
+    let _ = ferroui::scrollBarVisibilityValue(value: ferroui::ScrollBarVisibilityDisabled)
+    let _ = ferroui::scrollBarVisibilityValue(value: ferroui::ScrollBarVisibilityAuto)
+    let _ = ferroui::scrollBarVisibilityValue(value: ferroui::ScrollBarVisibilityHidden)
+    let _ = ferroui::scrollBarVisibilityValue(value: ferroui::ScrollBarVisibilityVisible)
+    let _ = ferroui::scrollPhysicsKindValue(value: ferroui::ScrollPhysicsKindPlatform)
+    let _ = ferroui::scrollPhysicsKindValue(value: ferroui::ScrollPhysicsKindStandard)
+    let _ = ferroui::scrollPhysicsKindValue(value: ferroui::ScrollPhysicsKindAndroid)
+    let _ = ferroui::scrollPhysicsKindValue(value: ferroui::ScrollPhysicsKindApple)
+    let _ = ferroui::scrollingChainModeValue(value: ferroui::ScrollingChainModeAuto)
+    let _ = ferroui::scrollingChainModeValue(value: ferroui::ScrollingChainModeAlways)
+    0
+}
+fn exerciseAbi_184() = {
+    let _ = ferroui::scrollingChainModeValue(value: ferroui::ScrollingChainModeNever)
+    let _ = ferroui::scrollingContentOrientationValue(value: ferroui::ScrollingContentOrientationVertical)
+    let _ = ferroui::scrollingContentOrientationValue(value: ferroui::ScrollingContentOrientationHorizontal)
+    let _ = ferroui::scrollingContentOrientationValue(value: ferroui::ScrollingContentOrientationNone)
+    let _ = ferroui::scrollingContentOrientationValue(value: ferroui::ScrollingContentOrientationBoth)
+    let _ = ferroui::scrollingRailModeValue(value: ferroui::ScrollingRailModeEnabled)
+    let _ = ferroui::scrollingRailModeValue(value: ferroui::ScrollingRailModeDisabled)
+    let _ = ferroui::scrollingScrollBarVisibilityValue(value: ferroui::ScrollingScrollBarVisibilityAuto)
+    let _ = ferroui::scrollingScrollBarVisibilityValue(value: ferroui::ScrollingScrollBarVisibilityVisible)
+    let _ = ferroui::scrollingScrollBarVisibilityValue(value: ferroui::ScrollingScrollBarVisibilityHidden)
+    let _ = ferroui::scrollingScrollModeValue(value: ferroui::ScrollingScrollModeEnabled)
+    let _ = ferroui::scrollingScrollModeValue(value: ferroui::ScrollingScrollModeDisabled)
+    let _ = ferroui::scrollingScrollModeValue(value: ferroui::ScrollingScrollModeAuto)
+    let _ = ferroui::scrollingZoomModeValue(value: ferroui::ScrollingZoomModeEnabled)
+    0
+}
+fn exerciseAbi_185() = {
+    let _ = ferroui::scrollingZoomModeValue(value: ferroui::ScrollingZoomModeDisabled)
+    let _ = ferroui::sliderSnapsToValue(value: ferroui::SliderSnapsToStepValues)
+    let _ = ferroui::sliderSnapsToValue(value: ferroui::SliderSnapsToTicks)
+    let _ = ferroui::snapPointsAlignmentValue(value: ferroui::SnapPointsAlignmentNear)
+    let _ = ferroui::snapPointsAlignmentValue(value: ferroui::SnapPointsAlignmentCenter)
+    let _ = ferroui::snapPointsAlignmentValue(value: ferroui::SnapPointsAlignmentFar)
+    let _ = ferroui::snapPointsTypeValue(value: ferroui::SnapPointsTypeNone)
+    let _ = ferroui::snapPointsTypeValue(value: ferroui::SnapPointsTypeMandatory)
+    let _ = ferroui::snapPointsTypeValue(value: ferroui::SnapPointsTypeMandatorySingle)
+    let _ = ferroui::splitViewDisplayModeValue(value: ferroui::SplitViewDisplayModeInline)
+    let _ = ferroui::splitViewDisplayModeValue(value: ferroui::SplitViewDisplayModeCompactInline)
+    let _ = ferroui::splitViewDisplayModeValue(value: ferroui::SplitViewDisplayModeOverlay)
+    let _ = ferroui::splitViewDisplayModeValue(value: ferroui::SplitViewDisplayModeCompactOverlay)
+    let _ = ferroui::splitViewPanePlacementValue(value: ferroui::SplitViewPanePlacementLeft)
+    0
+}
+fn exerciseAbi_186() = {
+    let _ = ferroui::splitViewPanePlacementValue(value: ferroui::SplitViewPanePlacementRight)
+    let _ = ferroui::splitViewPanePlacementValue(value: ferroui::SplitViewPanePlacementTop)
+    let _ = ferroui::splitViewPanePlacementValue(value: ferroui::SplitViewPanePlacementBottom)
+    let _ = ferroui::standardUiCommandKindValue(value: ferroui::StandardUiCommandKindNone)
+    let _ = ferroui::standardUiCommandKindValue(value: ferroui::StandardUiCommandKindCut)
+    let _ = ferroui::standardUiCommandKindValue(value: ferroui::StandardUiCommandKindCopy)
+    let _ = ferroui::standardUiCommandKindValue(value: ferroui::StandardUiCommandKindPaste)
+    let _ = ferroui::standardUiCommandKindValue(value: ferroui::StandardUiCommandKindSelectAll)
+    let _ = ferroui::standardUiCommandKindValue(value: ferroui::StandardUiCommandKindDelete)
+    let _ = ferroui::standardUiCommandKindValue(value: ferroui::StandardUiCommandKindShare)
+    let _ = ferroui::standardUiCommandKindValue(value: ferroui::StandardUiCommandKindSave)
+    let _ = ferroui::standardUiCommandKindValue(value: ferroui::StandardUiCommandKindOpen)
+    let _ = ferroui::standardUiCommandKindValue(value: ferroui::StandardUiCommandKindClose)
+    let _ = ferroui::standardUiCommandKindValue(value: ferroui::StandardUiCommandKindPause)
+    0
+}
+fn exerciseAbi_187() = {
+    let _ = ferroui::standardUiCommandKindValue(value: ferroui::StandardUiCommandKindPlay)
+    let _ = ferroui::standardUiCommandKindValue(value: ferroui::StandardUiCommandKindStop)
+    let _ = ferroui::standardUiCommandKindValue(value: ferroui::StandardUiCommandKindForward)
+    let _ = ferroui::standardUiCommandKindValue(value: ferroui::StandardUiCommandKindBackward)
+    let _ = ferroui::standardUiCommandKindValue(value: ferroui::StandardUiCommandKindUndo)
+    let _ = ferroui::standardUiCommandKindValue(value: ferroui::StandardUiCommandKindRedo)
+    let _ = ferroui::stretchValue(value: ferroui::StretchNone)
+    let _ = ferroui::stretchValue(value: ferroui::StretchFill)
+    let _ = ferroui::stretchValue(value: ferroui::StretchUniform)
+    let _ = ferroui::stretchValue(value: ferroui::StretchUniformToFill)
+    let _ = ferroui::stretchDirectionValue(value: ferroui::StretchDirectionUpOnly)
+    let _ = ferroui::stretchDirectionValue(value: ferroui::StretchDirectionDownOnly)
+    let _ = ferroui::stretchDirectionValue(value: ferroui::StretchDirectionBoth)
+    let _ = ferroui::sweepDirectionValue(value: ferroui::SweepDirectionCounterClockwise)
+    0
+}
+fn exerciseAbi_188() = {
+    let _ = ferroui::sweepDirectionValue(value: ferroui::SweepDirectionClockwise)
+    let _ = ferroui::swipeBehaviorOnInvokedValue(value: ferroui::SwipeBehaviorOnInvokedAuto)
+    let _ = ferroui::swipeBehaviorOnInvokedValue(value: ferroui::SwipeBehaviorOnInvokedClose)
+    let _ = ferroui::swipeBehaviorOnInvokedValue(value: ferroui::SwipeBehaviorOnInvokedRemainOpen)
+    let _ = ferroui::swipeModeValue(value: ferroui::SwipeModeReveal)
+    let _ = ferroui::swipeModeValue(value: ferroui::SwipeModeExecute)
+    let _ = ferroui::symbolValue(value: ferroui::SymbolPrevious)
+    let _ = ferroui::symbolValue(value: ferroui::SymbolNext)
+    let _ = ferroui::symbolValue(value: ferroui::SymbolPlay)
+    let _ = ferroui::symbolValue(value: ferroui::SymbolPause)
+    let _ = ferroui::symbolValue(value: ferroui::SymbolEdit)
+    let _ = ferroui::symbolValue(value: ferroui::SymbolSave)
+    let _ = ferroui::symbolValue(value: ferroui::SymbolClear)
+    let _ = ferroui::symbolValue(value: ferroui::SymbolDelete)
     0
 }

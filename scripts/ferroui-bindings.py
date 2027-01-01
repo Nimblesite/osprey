@@ -196,23 +196,19 @@ def default_arg(param_type: str, enums: dict[str, list[str]]) -> str:
     raise SystemExit(f"all_bindings generator: unhandled parameter type {t!r}")
 
 
-def chunked_functions(prefix: str, stmts: list[str], chunk_size: int = 120) -> list[str]:
+def chunked_functions(prefix: str, stmts: list[str], chunk_size: int = 14, depth: int = 0, total: int | None = None) -> list[str]:
+    count = len(stmts) if total is None else total
+    if len(stmts) <= chunk_size:
+        return [f"fn {prefix}() = {{", *[f"    {s}" for s in stmts], f"    {count}", "}"]
     lines: list[str] = []
-    helpers: list[str] = []
-    for i in range(0, len(stmts), chunk_size):
-        name = f"{prefix}_{i // chunk_size}"
-        helpers.append(name)
-        lines.append(f"fn {name}() = {{")
-        for stmt in stmts[i : i + chunk_size]:
-            lines.append(f"    {stmt}")
-        lines.append("    0")
-        lines.append("}")
-    lines.append(f"fn {prefix}() = {{")
-    for h in helpers:
-        lines.append(f"    let _ = {h}()")
-    lines.append(f"    {len(stmts)}")
-    lines.append("}")
-    return lines
+    groups = [stmts[i : i + chunk_size] for i in range(0, len(stmts), chunk_size)]
+    tag = f"{prefix}_{depth}" if depth else prefix
+    for i, group in enumerate(groups):
+        lines += [f"fn {tag}_{i}() = {{", *[f"    {s}" for s in group], "    0", "}"]
+    calls = [f"let _ = {tag}_{i}()" for i in range(len(groups))]
+    if len(calls) > chunk_size:
+        return lines + chunked_functions(prefix, calls, chunk_size, depth + 1, count)
+    return lines + [f"fn {prefix}() = {{", *[f"    {c}" for c in calls], f"    {count}", "}"]
 
 
 REACH_DEFAULTS = {"int": "0", "int32": "toInt32(0)", "float": "0.0", "bool": "false", "string": '""',
@@ -358,6 +354,27 @@ def terminating(text: str) -> str:
     return re.sub(r"^extern fn (ferro_\w+)\(.*\)(?: -> \S+)?$", mark, text, flags=re.MULTILINE)
 
 
+def split_match_block(match: re.Match) -> str:
+    name, body = match.group(1), match.group(2)
+    arms = [line for line in body.splitlines() if line.strip()]
+    if len(arms) <= 15:
+        return match.group(0)
+    chunks = [arms[i : i + 14] for i in range(0, len(arms), 14)]
+    out: list[str] = []
+    for i, chunk in enumerate(chunks):
+        fn = name if i == 0 else f"{name}_{i}"
+        tail = f"    _ => {name}_{i + 1}(value)" if i + 1 < len(chunks) else "    _ => -1"
+        out.append("\n".join([f"fn {fn}(value) = match value {{", *chunk, tail, "}"]))
+    return "\n\n".join(out)
+
+
+def split_long_matches(name: str, text: str) -> str:
+    """Keep generated enum match helpers under 20 lines so every generated function keeps [CI-CODE-RULES]."""
+    if name != "abi.osp":
+        return text
+    return re.sub(r"^fn (\w+)\(value\) = match value \{\n((?:[ \t]+[^\n]+\n)+)\}", split_match_block, text, flags=re.M)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--source", type=pathlib.Path, default=pathlib.Path.home() / ".cache/osprey/ferroui-src")
@@ -373,7 +390,7 @@ def main() -> int:
         raise SystemExit(f"{options.source} is at {revision}, not the pinned {pinned}: run scripts/fetch-ferroui-capi.sh")
     bindings = options.source / "bindings/osprey"
     header = (options.source / HEADER).read_text()
-    wanted = {name: terminating(c11_bools(name, (bindings / "full" / name).read_text())) for name in COPIED}
+    wanted = {name: split_long_matches(name, terminating(c11_bools(name, (bindings / "full" / name).read_text()))) for name in COPIED}
     for name in KEPT:
         if not (bindings / "runtime" / name).is_file():
             raise SystemExit(f"FerroUI no longer has runtime/{name}: take its successor into the package")

@@ -9,6 +9,24 @@
 
 namespace ferroui;
 
+// decodePixelTypeValue(value: DecodePixelType) -> int: the integer value of a member, passed directly to `ferro_set_i64` / `ferro_frame_i64`.
+fn decodePixelTypeValue(value) = match value {
+    DecodePixelTypePhysical => 0
+    DecodePixelTypeLogical => 1
+}
+
+// Defines the available docking modes for a control in a [`DockPanel`].
+type Dock = DockLeft | DockBottom | DockRight | DockTop
+// dockValue(value: Dock) -> int: the integer value of a member, passed directly to `ferro_set_i64` / `ferro_frame_i64`.
+fn dockValue(value) = match value {
+    DockLeft => 0
+    DockBottom => 1
+    DockRight => 2
+    DockTop => 3
+}
+
+// Defines the behavior of the drawer pane.
+type DrawerBehavior = DrawerBehaviorAuto | DrawerBehaviorFlyout | DrawerBehaviorLocked | DrawerBehaviorDisabled
 // drawerBehaviorValue(value: DrawerBehavior) -> int: the integer value of a member, passed directly to `ferro_set_i64` / `ferro_frame_i64`.
 fn drawerBehaviorValue(value) = match value {
     DrawerBehaviorAuto => 0
@@ -355,6 +373,10 @@ fn inputScopeNameValueValue(value) = match value {
     InputScopeNameValuePassword => 31
     InputScopeNameValueTelephoneNumber => 32
     InputScopeNameValueTelephoneCountryCode => 33
+    _ => inputScopeNameValueValue_1(value)
+}
+
+fn inputScopeNameValueValue_1(value) = match value {
     InputScopeNameValueTelephoneAreaCode => 34
     InputScopeNameValueTelephoneLocalNumber => 35
     InputScopeNameValueTimeHour => 37
@@ -369,6 +391,10 @@ fn inputScopeNameValueValue(value) = match value {
     InputScopeNameValueHangulHalfWidth => 48
     InputScopeNameValueHangulFullWidth => 49
     InputScopeNameValueSearch => 50
+    _ => inputScopeNameValueValue_2(value)
+}
+
+fn inputScopeNameValueValue_2(value) = match value {
     InputScopeNameValueFormula => 51
     InputScopeNameValueSearchIncremental => 52
     InputScopeNameValueChineseHalfWidth => 53
@@ -383,7 +409,12 @@ fn inputScopeNameValueValue(value) = match value {
     InputScopeNameValueNumericPin => 64
     InputScopeNameValueAlphanumericPin => 65
     InputScopeNameValueFormulaNumber => 67
+    _ => inputScopeNameValueValue_3(value)
+}
+
+fn inputScopeNameValueValue_3(value) = match value {
     InputScopeNameValueChatWithoutEmoji => 68
+    _ => -1
 }
 
 // Controls how an accessibility element determines whether it is offscreen.
@@ -415,3 +446,21 @@ fn itemsUpdatingScrollModeValue(value) = match value {
 
 // Defines the keys available on a keyboard.
 type Key = KeyNone | KeyCancel | KeyBack | KeyTab | KeyLineFeed | KeyClear | KeyReturn | KeyPause | KeyCapsLock | KeyHangulMode | KeyJunjaMode | KeyFinalMode | KeyKanjiMode | KeyEscape | KeyImeConvert | KeyImeNonConvert | KeyImeAccept | KeyImeModeChange | KeySpace | KeyPageUp | KeyPageDown | KeyEnd | KeyHome | KeyLeft | KeyUp | KeyRight | KeyDown | KeySelect | KeyPrint | KeyExecute | KeySnapshot | KeyInsert | KeyDelete | KeyHelp | KeyD0 | KeyD1 | KeyD2 | KeyD3 | KeyD4 | KeyD5 | KeyD6 | KeyD7 | KeyD8 | KeyD9 | KeyA | KeyB | KeyC | KeyD | KeyE | KeyF | KeyG | KeyH | KeyI | KeyJ | KeyK | KeyL | KeyM | KeyN | KeyO | KeyP | KeyQ | KeyR | KeyS | KeyT | KeyU | KeyV | KeyW | KeyX | KeyY | KeyZ | KeyLWin | KeyRWin | KeyApps | KeySleep | KeyNumPad0 | KeyNumPad1 | KeyNumPad2 | KeyNumPad3 | KeyNumPad4 | KeyNumPad5 | KeyNumPad6 | KeyNumPad7 | KeyNumPad8 | KeyNumPad9 | KeyMultiply | KeyAdd | KeySeparator | KeySubtract | KeyDecimal | KeyDivide | KeyF1 | KeyF2 | KeyF3 | KeyF4 | KeyF5 | KeyF6 | KeyF7 | KeyF8 | KeyF9 | KeyF10 | KeyF11 | KeyF12 | KeyF13 | KeyF14 | KeyF15 | KeyF16 | KeyF17 | KeyF18 | KeyF19 | KeyF20 | KeyF21 | KeyF22 | KeyF23 | KeyF24 | KeyNumLock | KeyScroll | KeyLeftShift | KeyRightShift | KeyLeftCtrl | KeyRightCtrl | KeyLeftAlt | KeyRightAlt | KeyBrowserBack | KeyBrowserForward | KeyBrowserRefresh | KeyBrowserStop | KeyBrowserSearch | KeyBrowserFavorites | KeyBrowserHome | KeyVolumeMute | KeyVolumeDown | KeyVolumeUp | KeyMediaNextTrack | KeyMediaPreviousTrack | KeyMediaStop | KeyMediaPlayPause | KeyLaunchMail | KeySelectMedia | KeyLaunchApplication1 | KeyLaunchApplication2 | KeyOemSemicolon | KeyOemPlus | KeyOemComma | KeyOemMinus | KeyOemPeriod | KeyOemQuestion | KeyOemTilde | KeyAbntC1 | KeyAbntC2 | KeyOemOpenBrackets | KeyOemPipe | KeyOemCloseBrackets | KeyOemQuotes | KeyOem8 | KeyOemBackslash | KeyImeProcessed | KeySystem | KeyOemAttn | KeyOemFinish | KeyDbeHiragana | KeyDbeSbcsChar | KeyDbeDbcsChar | KeyOemBackTab | KeyDbeNoRoman | KeyCrSel | KeyExSel | KeyEraseEof | KeyPlay | KeyDbeNoCodeInput | KeyNoName | KeyDbeEnterDialogConversionMode | KeyOemClear | KeyDeadCharProcessed | KeyFnLeftArrow | KeyFnRightArrow | KeyFnUpArrow | KeyFnDownArrow | KeyMediaHome | KeyMediaChannelList | KeyMediaChannelRaise | KeyMediaChannelLower | KeyMediaRecord | KeyMediaRed | KeyMediaGreen | KeyMediaYellow | KeyMediaBlue | KeyMediaMenu | KeyMediaMore | KeyMediaOption | KeyMediaInfo | KeyMediaSearch | KeyMediaSubtitle | KeyMediaTvGuide | KeyMediaPreviousChannel | KeyGamepadLeftShoulder | KeyGamepadRightShoulder
+// keyValue(value: Key) -> int: the integer value of a member, passed directly to `ferro_set_i64` / `ferro_frame_i64`.
+fn keyValue(value) = match value {
+    KeyNone => 0
+    KeyCancel => 1
+    KeyBack => 2
+    KeyTab => 3
+    KeyLineFeed => 4
+    KeyClear => 5
+    KeyReturn => 6
+    KeyPause => 7
+    KeyCapsLock => 8
+    KeyHangulMode => 9
+    KeyJunjaMode => 10
+    KeyFinalMode => 11
+    KeyKanjiMode => 12
+    KeyEscape => 13
+    _ => keyValue_1(value)
+}

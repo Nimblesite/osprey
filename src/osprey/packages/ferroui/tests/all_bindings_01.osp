@@ -18,6 +18,9 @@ fn exerciseAbi_0() = {
     let _ = ferroui::animatorKeyFrameTypeId()
     let _ = ferroui::annotatedScrollBarTypeId()
     let _ = ferroui::applicationTypeId()
+    0
+}
+fn exerciseAbi_1() = {
     let _ = ferroui::arcTypeId()
     let _ = ferroui::arcSegmentTypeId()
     let _ = ferroui::autoCompleteBoxTypeId()
@@ -32,6 +35,9 @@ fn exerciseAbi_0() = {
     let _ = ferroui::blockTypeId()
     let _ = ferroui::blurEffectTypeId()
     let _ = ferroui::boldTypeId()
+    0
+}
+fn exerciseAbi_2() = {
     let _ = ferroui::borderTypeId()
     let _ = ferroui::bounceEaseTypeId()
     let _ = ferroui::breadcrumbBarTypeId()
@@ -46,6 +52,9 @@ fn exerciseAbi_0() = {
     let _ = ferroui::calendarTypeId()
     let _ = ferroui::calendarAutomationPeerTypeId()
     let _ = ferroui::calendarButtonTypeId()
+    0
+}
+fn exerciseAbi_3() = {
     let _ = ferroui::calendarDatePickerTypeId()
     let _ = ferroui::calendarDatePickerAutomationPeerTypeId()
     let _ = ferroui::calendarDayButtonTypeId()
@@ -60,6 +69,9 @@ fn exerciseAbi_0() = {
     let _ = ferroui::class1TypeId()
     let _ = ferroui::class2TypeId()
     let _ = ferroui::class3TypeId()
+    0
+}
+fn exerciseAbi_4() = {
     let _ = ferroui::collectionViewSourceTypeId()
     let _ = ferroui::colorAnimationTypeId()
     let _ = ferroui::colorAnimationUsingKeyFramesTypeId()
@@ -74,6 +86,9 @@ fn exerciseAbi_0() = {
     let _ = ferroui::commandBarFlyoutTypeId()
     let _ = ferroui::commandBarFlyoutCommandBarTypeId()
     let _ = ferroui::commandBarSeparatorTypeId()
+    0
+}
+fn exerciseAbi_5() = {
     let _ = ferroui::commandBarToggleButtonTypeId()
     let _ = ferroui::conicGradientBrushTypeId()
     let _ = ferroui::connectedAnimationProxyTypeId()
@@ -88,6 +103,9 @@ fn exerciseAbi_0() = {
     let _ = ferroui::contentPresenterTypeId()
     let _ = ferroui::contextMenuTypeId()
     let _ = ferroui::controlTypeId()
+    0
+}
+fn exerciseAbi_6() = {
     let _ = ferroui::controlAutomationPeerTypeId()
     let _ = ferroui::controlThemeTypeId()
     let _ = ferroui::croppedBitmapTypeId()
@@ -102,6 +120,9 @@ fn exerciseAbi_0() = {
     let _ = ferroui::decorationsOverlaysAutomationPeerTypeId()
     let _ = ferroui::decoratorTypeId()
     let _ = ferroui::definitionBaseTypeId()
+    0
+}
+fn exerciseAbi_7() = {
     let _ = ferroui::desktopAcrylicBackdropTypeId()
     let _ = ferroui::discreteColorKeyFrameTypeId()
     let _ = ferroui::discreteDoubleKeyFrameTypeId()
@@ -116,6 +137,9 @@ fn exerciseAbi_0() = {
     let _ = ferroui::drawingTypeId()
     let _ = ferroui::drawingBrushTypeId()
     let _ = ferroui::drawingGroupTypeId()
+    0
+}
+fn exerciseAbi_8() = {
     let _ = ferroui::drawingImageTypeId()
     let _ = ferroui::dropDownButtonTypeId()
     let _ = ferroui::dropShadowDirectionEffectTypeId()
@@ -124,15 +148,15 @@ fn exerciseAbi_0() = {
     let _ = ferroui::easingColorKeyFrameTypeId()
     let _ = ferroui::easingDoubleKeyFrameTypeId()
     let _ = ferroui::easingFunctionBaseTypeId()
-    0
-}
-fn exerciseAbi_1() = {
     let _ = ferroui::easingPointKeyFrameTypeId()
     let _ = ferroui::effectTypeId()
     let _ = ferroui::elasticEaseTypeId()
     let _ = ferroui::ellipseTypeId()
     let _ = ferroui::ellipseGeometryTypeId()
     let _ = ferroui::embeddableControlRootTypeId()
+    0
+}
+fn exerciseAbi_9() = {
     let _ = ferroui::embeddableControlRootAutomationPeerTypeId()
     let _ = ferroui::expanderTypeId()
     let _ = ferroui::expanderAutomationPeerTypeId()
@@ -147,6 +171,9 @@ fn exerciseAbi_1() = {
     let _ = ferroui::fontIconSourceTypeId()
     let _ = ferroui::frameTypeId()
     let _ = ferroui::framePageTypeId()
+    0
+}
+fn exerciseAbi_10() = {
     let _ = ferroui::geometryTypeId()
     let _ = ferroui::geometryDrawingTypeId()
     let _ = ferroui::geometryGroupTypeId()
@@ -161,6 +188,9 @@ fn exerciseAbi_1() = {
     let _ = ferroui::gridViewAutomationPeerTypeId()
     let _ = ferroui::gridViewHeaderItemTypeId()
     let _ = ferroui::gridViewItemTypeId()
+    0
+}
+fn exerciseAbi_11() = {
     let _ = ferroui::gridViewItemAutomationPeerTypeId()
     let _ = ferroui::groupBoxTypeId()
     let _ = ferroui::groupStyleTypeId()
@@ -175,6 +205,9 @@ fn exerciseAbi_1() = {
     let _ = ferroui::imageTypeId()
     let _ = ferroui::imageAutomationPeerTypeId()
     let _ = ferroui::imageBrushTypeId()
+    0
+}
+fn exerciseAbi_12() = {
     let _ = ferroui::imageDrawingTypeId()
     let _ = ferroui::immutableGeometryTypeId()
     let _ = ferroui::infoBadgeTypeId()
@@ -189,6 +222,9 @@ fn exerciseAbi_1() = {
     let _ = ferroui::inputPaneAwareDecoratorTypeId()
     let _ = ferroui::inputScopeTypeId()
     let _ = ferroui::inputScopeNameTypeId()
+    0
+}
+fn exerciseAbi_13() = {
     let _ = ferroui::interactiveTypeId()
     let _ = ferroui::interactiveBurningFlameEffectTypeId()
     let _ = ferroui::interactivePointerSpotlightEffectTypeId()
@@ -203,6 +239,9 @@ fn exerciseAbi_1() = {
     let _ = ferroui::itemsWrapGridTypeId()
     let _ = ferroui::keyBindingTypeId()
     let _ = ferroui::keyFrameTypeId()
+    0
+}
+fn exerciseAbi_14() = {
     let _ = ferroui::keySplineTypeId()
     let _ = ferroui::keyboardAcceleratorTypeId()
     let _ = ferroui::labelTypeId()
@@ -217,6 +256,9 @@ fn exerciseAbi_1() = {
     let _ = ferroui::lineBreakTypeId()
     let _ = ferroui::lineGeometryTypeId()
     let _ = ferroui::lineSegmentTypeId()
+    0
+}
+fn exerciseAbi_15() = {
     let _ = ferroui::linearColorKeyFrameTypeId()
     let _ = ferroui::linearDoubleKeyFrameTypeId()
     let _ = ferroui::linearGradientBrushTypeId()
@@ -231,6 +273,9 @@ fn exerciseAbi_1() = {
     let _ = ferroui::listViewBaseAutomationPeerTypeId()
     let _ = ferroui::listViewBaseHeaderItemTypeId()
     let _ = ferroui::listViewBaseItemTypeId()
+    0
+}
+fn exerciseAbi_16() = {
     let _ = ferroui::listViewBaseItemAutomationPeerTypeId()
     let _ = ferroui::listViewHeaderItemTypeId()
     let _ = ferroui::listViewItemTypeId()
@@ -245,11 +290,11 @@ fn exerciseAbi_1() = {
     let _ = ferroui::menuItemAutomationPeerTypeId()
     let _ = ferroui::micaBackdropTypeId()
     let _ = ferroui::mockHostParentTypeId()
-    let _ = ferroui::mockParentTypeId()
-    let _ = ferroui::multiPageTypeId()
     0
 }
-fn exerciseAbi_2() = {
+fn exerciseAbi_17() = {
+    let _ = ferroui::mockParentTypeId()
+    let _ = ferroui::multiPageTypeId()
     let _ = ferroui::nativeControlHostTypeId()
     let _ = ferroui::nativeControlHostPeerTypeId()
     let _ = ferroui::nativeMenuTypeId()
@@ -262,6 +307,9 @@ fn exerciseAbi_2() = {
     let _ = ferroui::nativeMenuItemSeparatorTypeId()
     let _ = ferroui::navigationPageTypeId()
     let _ = ferroui::navigationPageAutomationPeerTypeId()
+    0
+}
+fn exerciseAbi_18() = {
     let _ = ferroui::navigationViewTypeId()
     let _ = ferroui::navigationViewAutomationPeerTypeId()
     let _ = ferroui::navigationViewItemTypeId()
@@ -276,6 +324,9 @@ fn exerciseAbi_2() = {
     let _ = ferroui::numberBoxAutomationPeerTypeId()
     let _ = ferroui::numericUpDownTypeId()
     let _ = ferroui::numericUpDownAutomationPeerTypeId()
+    0
+}
+fn exerciseAbi_19() = {
     let _ = ferroui::objectAnimationUsingKeyFramesTypeId()
     let _ = ferroui::objectKeyFrameTypeId()
     let _ = ferroui::offscreenTopLevelTypeId()
@@ -290,6 +341,9 @@ fn exerciseAbi_2() = {
     let _ = ferroui::paintedTypeId()
     let _ = ferroui::panelTypeId()
     let _ = ferroui::paragraphTypeId()
+    0
+}
+fn exerciseAbi_20() = {
     let _ = ferroui::pathTypeId()
     let _ = ferroui::pathFigureTypeId()
     let _ = ferroui::pathGeometryTypeId()
@@ -304,6 +358,9 @@ fn exerciseAbi_2() = {
     let _ = ferroui::pinchGestureRecognizerTypeId()
     let _ = ferroui::pipsPagerTypeId()
     let _ = ferroui::pipsPagerAutomationPeerTypeId()
+    0
+}
+fn exerciseAbi_21() = {
     let _ = ferroui::pipsPagerTemplateSettingsTypeId()
     let _ = ferroui::pivotTypeId()
     let _ = ferroui::pivotAutomationPeerTypeId()
@@ -318,6 +375,9 @@ fn exerciseAbi_2() = {
     let _ = ferroui::pointKeyFrameTypeId()
     let _ = ferroui::polyBezierSegmentTypeId()
     let _ = ferroui::polyLineSegmentTypeId()
+    0
+}
+fn exerciseAbi_22() = {
     let _ = ferroui::polygonTypeId()
     let _ = ferroui::polylineTypeId()
     let _ = ferroui::polylineGeometryTypeId()
@@ -332,6 +392,9 @@ fn exerciseAbi_2() = {
     let _ = ferroui::previewAdornerTypeId()
     let _ = ferroui::progressBarTypeId()
     let _ = ferroui::progressBarAutomationPeerTypeId()
+    0
+}
+fn exerciseAbi_23() = {
     let _ = ferroui::progressBarTemplateSettingsTypeId()
     let _ = ferroui::progressRingTypeId()
     let _ = ferroui::progressRingAutomationPeerTypeId()
@@ -346,6 +409,9 @@ fn exerciseAbi_2() = {
     let _ = ferroui::radioButtonAutomationPeerTypeId()
     let _ = ferroui::radioButtonsTypeId()
     let _ = ferroui::radioButtonsAutomationPeerTypeId()
+    0
+}
+fn exerciseAbi_24() = {
     let _ = ferroui::radioButtonsPanelTypeId()
     let _ = ferroui::rangeBaseTypeId()
     let _ = ferroui::rangeBaseAutomationPeerTypeId()
@@ -360,6 +426,9 @@ fn exerciseAbi_2() = {
     let _ = ferroui::refreshInfoProviderTypeId()
     let _ = ferroui::refreshVisualizerTypeId()
     let _ = ferroui::relativePanelTypeId()
+    0
+}
+fn exerciseAbi_25() = {
     let _ = ferroui::remoteWidgetTypeId()
     let _ = ferroui::repeatButtonTypeId()
     let _ = ferroui::resizeGripLayerTypeId()
@@ -370,5 +439,26 @@ fn exerciseAbi_2() = {
     let _ = ferroui::revealBorderLightTypeId()
     let _ = ferroui::revealBrushTypeId()
     let _ = ferroui::revealHoverLightTypeId()
+    let _ = ferroui::reversibleStackPanelTypeId()
+    let _ = ferroui::richEditBoxTypeId()
+    let _ = ferroui::richEditBoxAutomationPeerTypeId()
+    let _ = ferroui::richEditBoxTextPresenterTypeId()
+    0
+}
+fn exerciseAbi_26() = {
+    let _ = ferroui::richEditBoxTextPresenterAutomationPeerTypeId()
+    let _ = ferroui::richTextBlockTypeId()
+    let _ = ferroui::richTextBlockAutomationPeerTypeId()
+    let _ = ferroui::richTextBlockOverflowTypeId()
+    let _ = ferroui::rotate3DTransformTypeId()
+    let _ = ferroui::rotateTransformTypeId()
+    let _ = ferroui::rowDefinitionTypeId()
+    let _ = ferroui::runTypeId()
+    let _ = ferroui::sampleApplicationTypeId()
+    let _ = ferroui::scaleTransformTypeId()
+    let _ = ferroui::scrollBarTypeId()
+    let _ = ferroui::scrollBarAutomationPeerTypeId()
+    let _ = ferroui::scrollContentPresenterTypeId()
+    let _ = ferroui::scrollGestureRecognizerTypeId()
     0
 }

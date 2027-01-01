@@ -9,50 +9,7 @@
 
 namespace ferroui;
 
-// symbolValue(value: Symbol) -> int: the integer value of a member, passed directly to `ferro_set_i64` / `ferro_frame_i64`.
-fn symbolValue(value) = match value {
-    SymbolPrevious => 57600
-    SymbolNext => 57601
-    SymbolPlay => 57602
-    SymbolPause => 57603
-    SymbolEdit => 57604
-    SymbolSave => 57605
-    SymbolClear => 57606
-    SymbolDelete => 57607
-    SymbolRemove => 57608
-    SymbolAdd => 57609
-    SymbolCancel => 57610
-    SymbolAccept => 57611
-    SymbolMore => 57612
-    SymbolRedo => 57613
-    SymbolUndo => 57614
-    SymbolHome => 57615
-    SymbolUp => 57616
-    SymbolForward => 57617
-    SymbolBack => 57618
-    SymbolFavorite => 57619
-    SymbolCamera => 57620
-    SymbolSetting => 57621
-    SymbolVideo => 57622
-    SymbolSync => 57623
-    SymbolDownload => 57624
-    SymbolMail => 57625
-    SymbolFind => 57626
-    SymbolHelp => 57627
-    SymbolUpload => 57628
-    SymbolEmoji => 57629
-    SymbolTwoPage => 57630
-    SymbolLeaveChat => 57631
-    SymbolMailForward => 57632
-    SymbolClock => 57633
-    SymbolSend => 57634
-    SymbolCrop => 57635
-    SymbolRotateCamera => 57636
-    SymbolPeople => 57637
-    SymbolOpenPane => 57638
-    SymbolClosePane => 57639
-    SymbolWorld => 57640
-    SymbolFlag => 57641
+fn symbolValue_3(value) = match value {
     SymbolPreviewLink => 57642
     SymbolGlobe => 57643
     SymbolTrim => 57644
@@ -67,6 +24,10 @@ fn symbolValue(value) = match value {
     SymbolMailFilled => 57653
     SymbolContactInfo => 57654
     SymbolHangUp => 57655
+    _ => symbolValue_4(value)
+}
+
+fn symbolValue_4(value) = match value {
     SymbolViewAll => 57656
     SymbolMapPin => 57657
     SymbolPhone => 57658
@@ -81,6 +42,10 @@ fn symbolValue(value) = match value {
     SymbolDockLeft => 57669
     SymbolDockRight => 57670
     SymbolDockBottom => 57671
+    _ => symbolValue_5(value)
+}
+
+fn symbolValue_5(value) = match value {
     SymbolRemote => 57672
     SymbolRefresh => 57673
     SymbolRotate => 57674
@@ -95,6 +60,10 @@ fn symbolValue(value) = match value {
     SymbolWebCam => 57686
     SymbolPictures => 57688
     SymbolSaveLocal => 57689
+    _ => symbolValue_6(value)
+}
+
+fn symbolValue_6(value) = match value {
     SymbolCaption => 57690
     SymbolStop => 57691
     SymbolShowResults => 57692
@@ -109,6 +78,10 @@ fn symbolValue(value) = match value {
     SymbolMailReplyAll => 57701
     SymbolRead => 57702
     SymbolLink => 57703
+    _ => symbolValue_7(value)
+}
+
+fn symbolValue_7(value) = match value {
     SymbolAccount => 57704
     SymbolShowBcc => 57705
     SymbolHideBcc => 57706
@@ -123,6 +96,10 @@ fn symbolValue(value) = match value {
     SymbolSlideShow => 57715
     SymbolSort => 57716
     SymbolManage => 57720
+    _ => symbolValue_8(value)
+}
+
+fn symbolValue_8(value) = match value {
     SymbolAllApps => 57721
     SymbolDisconnectDrive => 57722
     SymbolMapDrive => 57723
@@ -137,6 +114,10 @@ fn symbolValue(value) = match value {
     SymbolFolder => 57736
     SymbolAudio => 57737
     SymbolPlaceholder => 57738
+    _ => symbolValue_9(value)
+}
+
+fn symbolValue_9(value) = match value {
     SymbolView => 57739
     SymbolSetLockScreen => 57740
     SymbolSetTile => 57741
@@ -151,6 +132,10 @@ fn symbolValue(value) = match value {
     SymbolMute => 57752
     SymbolItalic => 57753
     SymbolUnderline => 57754
+    _ => symbolValue_10(value)
+}
+
+fn symbolValue_10(value) = match value {
     SymbolBold => 57755
     SymbolMoveToFolder => 57756
     SymbolLikeDislike => 57757
@@ -165,6 +150,10 @@ fn symbolValue(value) = match value {
     SymbolOtherUser => 57766
     SymbolAdmin => 57767
     SymbolStreet => 57795
+    _ => symbolValue_11(value)
+}
+
+fn symbolValue_11(value) = match value {
     SymbolMap => 57796
     SymbolClearSelection => 57797
     SymbolFontDecrease => 57798
@@ -179,6 +168,10 @@ fn symbolValue(value) = match value {
     SymbolSolidStar => 57807
     SymbolCalculator => 57808
     SymbolDirections => 57809
+    _ => symbolValue_12(value)
+}
+
+fn symbolValue_12(value) = match value {
     SymbolTarget => 57810
     SymbolLibrary => 57811
     SymbolPhoneBook => 57812
@@ -193,6 +186,10 @@ fn symbolValue(value) = match value {
     SymbolReportHacked => 57822
     SymbolSyncFolder => 57823
     SymbolBlockContact => 57824
+    _ => symbolValue_13(value)
+}
+
+fn symbolValue_13(value) = match value {
     SymbolSwitchApps => 57825
     SymbolAddFriend => 57826
     SymbolTouchPointer => 57827
@@ -207,7 +204,12 @@ fn symbolValue(value) = match value {
     SymbolGlobalNavigationButton => 59136
     SymbolShare => 59181
     SymbolPrint => 59209
+    _ => symbolValue_14(value)
+}
+
+fn symbolValue_14(value) = match value {
     SymbolXboxOneConsole => 59792
+    _ => -1
 }
 
 // Specifies the position of the tab strip within a tabbed page layout.
@@ -349,6 +351,10 @@ fn textInputContentTypeValue(value) = match value {
     TextInputContentTypeUserName => 11
     TextInputContentTypeNewPassword => 12
     TextInputContentTypeOneTimeCode => 13
+    _ => textInputContentTypeValue_1(value)
+}
+
+fn textInputContentTypeValue_1(value) = match value {
     TextInputContentTypeTelephoneNumber => 14
     TextInputContentTypeGivenName => 15
     TextInputContentTypeMiddleName => 16
@@ -360,6 +366,7 @@ fn textInputContentTypeValue(value) = match value {
     TextInputContentTypeAddressState => 22
     TextInputContentTypePostalCode => 23
     TextInputContentTypeCountryName => 24
+    _ => -1
 }
 
 // The label of the return key of an on-screen keyboard.

@@ -9,6 +9,44 @@
 
 namespace ferroui;
 
+// Where the spin buttons of a [`NumberBox`] are (WinUI's `NumberBoxSpinButtonPlacementMode`).
+type NumberBoxSpinButtonPlacementMode = NumberBoxSpinButtonPlacementModeHidden | NumberBoxSpinButtonPlacementModeCompact | NumberBoxSpinButtonPlacementModeInline
+// numberBoxSpinButtonPlacementModeValue(value: NumberBoxSpinButtonPlacementMode) -> int: the integer value of a member, passed directly to `ferro_set_i64` / `ferro_frame_i64`.
+fn numberBoxSpinButtonPlacementModeValue(value) = match value {
+    NumberBoxSpinButtonPlacementModeHidden => 0
+    NumberBoxSpinButtonPlacementModeCompact => 1
+    NumberBoxSpinButtonPlacementModeInline => 2
+}
+
+// What a [`NumberBox`] does with text that is not a number and with values out of its range
+// (WinUI's `NumberBoxValidationMode`).
+type NumberBoxValidationMode = NumberBoxValidationModeInvalidInputOverwritten | NumberBoxValidationModeDisabled
+// numberBoxValidationModeValue(value: NumberBoxValidationMode) -> int: the integer value of a member, passed directly to `ferro_set_i64` / `ferro_frame_i64`.
+fn numberBoxValidationModeValue(value) = match value {
+    NumberBoxValidationModeInvalidInputOverwritten => 0
+    NumberBoxValidationModeDisabled => 1
+}
+
+// Defines vertical or horizontal orientation.
+type Orientation = OrientationHorizontal | OrientationVertical
+// orientationValue(value: Orientation) -> int: the integer value of a member, passed directly to `ferro_set_i64` / `ferro_frame_i64`.
+fn orientationValue(value) = match value {
+    OrientationHorizontal => 0
+    OrientationVertical => 1
+}
+
+// What a scroll viewer shows when its content is pulled or flung past an edge
+// (`ScrollViewer.OverscrollEffect`).
+type OverscrollEffect = OverscrollEffectPlatform | OverscrollEffectStretch | OverscrollEffectGlow | OverscrollEffectRubberBand | OverscrollEffectNone
+// overscrollEffectValue(value: OverscrollEffect) -> int: the integer value of a member, passed directly to `ferro_set_i64` / `ferro_frame_i64`.
+fn overscrollEffectValue(value) = match value {
+    OverscrollEffectPlatform => 0
+    OverscrollEffectStretch => 1
+    OverscrollEffectGlow => 2
+    OverscrollEffectRubberBand => 3
+    OverscrollEffectNone => 4
+}
+
 // When a navigation button of a [`PagerControl`] is shown (WinUI's
 // `PagerControlButtonVisibility`, with its values).
 type PagerControlButtonVisibility = PagerControlButtonVisibilityVisible | PagerControlButtonVisibilityHiddenOnEdge | PagerControlButtonVisibilityHidden
@@ -105,8 +143,13 @@ fn placementModeValue(value) = match value {
     PlacementModeLeftEdgeAlignedTop => 11
     PlacementModeLeftEdgeAlignedBottom => 12
     PlacementModeRightEdgeAlignedTop => 13
+    _ => placementModeValue_1(value)
+}
+
+fn placementModeValue_1(value) = match value {
     PlacementModeRightEdgeAlignedBottom => 14
     PlacementModeCustom => 15
+    _ => -1
 }
 
 // The direction of a pull gesture.
@@ -307,9 +350,14 @@ fn standardUiCommandKindValue(value) = match value {
     StandardUiCommandKindPlay => 11
     StandardUiCommandKindStop => 12
     StandardUiCommandKindForward => 13
+    _ => standardUiCommandKindValue_1(value)
+}
+
+fn standardUiCommandKindValue_1(value) = match value {
     StandardUiCommandKindBackward => 14
     StandardUiCommandKindUndo => 15
     StandardUiCommandKindRedo => 16
+    _ => -1
 }
 
 // Describes how content is resized to fill its allocated space.
@@ -361,3 +409,57 @@ fn swipeModeValue(value) = match value {
 // Segoe UI Symbol font. The glyph an icon draws is [`Symbol::glyph`], the code point of the
 // same picture in Segoe Fluent Icons.
 type Symbol = SymbolPrevious | SymbolNext | SymbolPlay | SymbolPause | SymbolEdit | SymbolSave | SymbolClear | SymbolDelete | SymbolRemove | SymbolAdd | SymbolCancel | SymbolAccept | SymbolMore | SymbolRedo | SymbolUndo | SymbolHome | SymbolUp | SymbolForward | SymbolBack | SymbolFavorite | SymbolCamera | SymbolSetting | SymbolVideo | SymbolSync | SymbolDownload | SymbolMail | SymbolFind | SymbolHelp | SymbolUpload | SymbolEmoji | SymbolTwoPage | SymbolLeaveChat | SymbolMailForward | SymbolClock | SymbolSend | SymbolCrop | SymbolRotateCamera | SymbolPeople | SymbolOpenPane | SymbolClosePane | SymbolWorld | SymbolFlag | SymbolPreviewLink | SymbolGlobe | SymbolTrim | SymbolAttachCamera | SymbolZoomIn | SymbolBookmarks | SymbolDocument | SymbolProtectedDocument | SymbolPage | SymbolBullets | SymbolComment | SymbolMailFilled | SymbolContactInfo | SymbolHangUp | SymbolViewAll | SymbolMapPin | SymbolPhone | SymbolVideoChat | SymbolSwitch | SymbolContact | SymbolRename | SymbolPin | SymbolMusicInfo | SymbolGo | SymbolKeyboard | SymbolDockLeft | SymbolDockRight | SymbolDockBottom | SymbolRemote | SymbolRefresh | SymbolRotate | SymbolShuffle | SymbolList | SymbolShop | SymbolSelectAll | SymbolOrientation | SymbolImport | SymbolImportAll | SymbolBrowsePhotos | SymbolWebCam | SymbolPictures | SymbolSaveLocal | SymbolCaption | SymbolStop | SymbolShowResults | SymbolVolume | SymbolRepair | SymbolMessage | SymbolPage2 | SymbolCalendarDay | SymbolCalendarWeek | SymbolCalendar | SymbolCharacter | SymbolMailReplyAll | SymbolRead | SymbolLink | SymbolAccount | SymbolShowBcc | SymbolHideBcc | SymbolCut | SymbolAttach | SymbolPaste | SymbolFilter | SymbolCopy | SymbolEmoji2 | SymbolImportant | SymbolMailReply | SymbolSlideShow | SymbolSort | SymbolManage | SymbolAllApps | SymbolDisconnectDrive | SymbolMapDrive | SymbolNewWindow | SymbolOpenWith | SymbolContactPresence | SymbolPriority | SymbolGoToToday | SymbolFont | SymbolFontColor | SymbolContact2 | SymbolFolder | SymbolAudio | SymbolPlaceholder | SymbolView | SymbolSetLockScreen | SymbolSetTile | SymbolClosedCaption | SymbolStopSlideShow | SymbolPermissions | SymbolHighlight | SymbolDisableUpdates | SymbolUnFavorite | SymbolUnPin | SymbolOpenLocal | SymbolMute | SymbolItalic | SymbolUnderline | SymbolBold | SymbolMoveToFolder | SymbolLikeDislike | SymbolDislike | SymbolLike | SymbolAlignRight | SymbolAlignCenter | SymbolAlignLeft | SymbolZoom | SymbolZoomOut | SymbolOpenFile | SymbolOtherUser | SymbolAdmin | SymbolStreet | SymbolMap | SymbolClearSelection | SymbolFontDecrease | SymbolFontIncrease | SymbolFontSize | SymbolCellPhone | SymbolReShare | SymbolTag | SymbolRepeatOne | SymbolRepeatAll | SymbolOutlineStar | SymbolSolidStar | SymbolCalculator | SymbolDirections | SymbolTarget | SymbolLibrary | SymbolPhoneBook | SymbolMemo | SymbolMicrophone | SymbolPostUpdate | SymbolBackToWindow | SymbolFullScreen | SymbolNewFolder | SymbolCalendarReply | SymbolUnSyncFolder | SymbolReportHacked | SymbolSyncFolder | SymbolBlockContact | SymbolSwitchApps | SymbolAddFriend | SymbolTouchPointer | SymbolGoToStart | SymbolZeroBars | SymbolOneBar | SymbolTwoBars | SymbolThreeBars | SymbolFourBars | SymbolScan | SymbolPreview | SymbolGlobalNavigationButton | SymbolShare | SymbolPrint | SymbolXboxOneConsole
+// symbolValue(value: Symbol) -> int: the integer value of a member, passed directly to `ferro_set_i64` / `ferro_frame_i64`.
+fn symbolValue(value) = match value {
+    SymbolPrevious => 57600
+    SymbolNext => 57601
+    SymbolPlay => 57602
+    SymbolPause => 57603
+    SymbolEdit => 57604
+    SymbolSave => 57605
+    SymbolClear => 57606
+    SymbolDelete => 57607
+    SymbolRemove => 57608
+    SymbolAdd => 57609
+    SymbolCancel => 57610
+    SymbolAccept => 57611
+    SymbolMore => 57612
+    SymbolRedo => 57613
+    _ => symbolValue_1(value)
+}
+
+fn symbolValue_1(value) = match value {
+    SymbolUndo => 57614
+    SymbolHome => 57615
+    SymbolUp => 57616
+    SymbolForward => 57617
+    SymbolBack => 57618
+    SymbolFavorite => 57619
+    SymbolCamera => 57620
+    SymbolSetting => 57621
+    SymbolVideo => 57622
+    SymbolSync => 57623
+    SymbolDownload => 57624
+    SymbolMail => 57625
+    SymbolFind => 57626
+    SymbolHelp => 57627
+    _ => symbolValue_2(value)
+}
+
+fn symbolValue_2(value) = match value {
+    SymbolUpload => 57628
+    SymbolEmoji => 57629
+    SymbolTwoPage => 57630
+    SymbolLeaveChat => 57631
+    SymbolMailForward => 57632
+    SymbolClock => 57633
+    SymbolSend => 57634
+    SymbolCrop => 57635
+    SymbolRotateCamera => 57636
+    SymbolPeople => 57637
+    SymbolOpenPane => 57638
+    SymbolClosePane => 57639
+    SymbolWorld => 57640
+    SymbolFlag => 57641
+    _ => symbolValue_3(value)
+}

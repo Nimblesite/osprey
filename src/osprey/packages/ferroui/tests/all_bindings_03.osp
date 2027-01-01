@@ -3,43 +3,7 @@
 
 namespace allbindings;
 
-fn exerciseAbi_6() = {
-    let _ = ferroui::columnsPropertyId()
-    let _ = ferroui::commandPropertyId()
-    let _ = ferroui::commandParameterPropertyId()
-    let _ = ferroui::compactDrawerLengthPropertyId()
-    let _ = ferroui::compactModeThresholdWidthPropertyId()
-    let _ = ferroui::compactPaneLengthPropertyId()
-    let _ = ferroui::computedHorizontalScrollBarVisibilityPropertyId()
-    let _ = ferroui::computedHorizontalScrollModePropertyId()
-    let _ = ferroui::computedVerticalScrollBarVisibilityPropertyId()
-    let _ = ferroui::computedVerticalScrollModePropertyId()
-    let _ = ferroui::contactPropertyId()
-    let _ = ferroui::containerNamePropertyId()
-    let _ = ferroui::containerSizingPropertyId()
-    let _ = ferroui::container2AnimationEndPositionPropertyId()
-    let _ = ferroui::container2AnimationStartPositionPropertyId()
-    let _ = ferroui::container2WidthPropertyId()
-    let _ = ferroui::containerAnimationEndPositionPropertyId()
-    let _ = ferroui::containerAnimationStartPositionPropertyId()
-    let _ = ferroui::containerWidthPropertyId()
-    let _ = ferroui::contentPropertyId()
-    let _ = ferroui::contentOrientationPropertyId()
-    let _ = ferroui::contentOverlayPropertyId()
-    let _ = ferroui::contentSourcePropertyId()
-    let _ = ferroui::contentTemplatePropertyId()
-    let _ = ferroui::contentTemplateSelectorPropertyId()
-    let _ = ferroui::contentTransitionPropertyId()
-    let _ = ferroui::contextFlyoutPropertyId()
-    let _ = ferroui::contextMenuPropertyId()
-    let _ = ferroui::cornerRadiusPropertyId()
-    let _ = ferroui::culturePropertyId()
-    let _ = ferroui::currentPagePropertyId()
-    let _ = ferroui::currentSourcePageTypePropertyId()
-    let _ = ferroui::cursorPropertyId()
-    let _ = ferroui::customDateFormatStringPropertyId()
-    let _ = ferroui::customPopupPlacementCallbackPropertyId()
-    let _ = ferroui::dashStylePropertyId()
+fn exerciseAbi_54() = {
     let _ = ferroui::dashesPropertyId()
     let _ = ferroui::dataPropertyId()
     let _ = ferroui::dataContextPropertyId()
@@ -54,6 +18,9 @@ fn exerciseAbi_6() = {
     let _ = ferroui::decreaseButtonPropertyId()
     let _ = ferroui::defaultButtonPropertyId()
     let _ = ferroui::defaultFocusAdornerPropertyId()
+    0
+}
+fn exerciseAbi_55() = {
     let _ = ferroui::defaultFrameThicknessPropertyId()
     let _ = ferroui::defaultLabelPositionPropertyId()
     let _ = ferroui::defaultShadowThicknessPropertyId()
@@ -68,6 +35,9 @@ fn exerciseAbi_6() = {
     let _ = ferroui::designDataContextPropertyId()
     let _ = ferroui::designDesignStylePropertyId()
     let _ = ferroui::designHeightPropertyId()
+    0
+}
+fn exerciseAbi_56() = {
     let _ = ferroui::designPreviewWithPropertyId()
     let _ = ferroui::designWidthPropertyId()
     let _ = ferroui::desiredSizePropertyId()
@@ -82,6 +52,9 @@ fn exerciseAbi_6() = {
     let _ = ferroui::displayDateEndPropertyId()
     let _ = ferroui::displayDateStartPropertyId()
     let _ = ferroui::displayMemberBindingPropertyId()
+    0
+}
+fn exerciseAbi_57() = {
     let _ = ferroui::displayModePropertyId()
     let _ = ferroui::displayNamePropertyId()
     let _ = ferroui::displayNameOverridePropertyId()
@@ -96,6 +69,9 @@ fn exerciseAbi_6() = {
     let _ = ferroui::drawerBreakpointLengthPropertyId()
     let _ = ferroui::drawerFooterPropertyId()
     let _ = ferroui::drawerFooterBackgroundPropertyId()
+    0
+}
+fn exerciseAbi_58() = {
     let _ = ferroui::drawerFooterForegroundPropertyId()
     let _ = ferroui::drawerFooterTemplatePropertyId()
     let _ = ferroui::drawerHeaderPropertyId()
@@ -110,6 +86,9 @@ fn exerciseAbi_6() = {
     let _ = ferroui::drawerTemplatePropertyId()
     let _ = ferroui::drawingPropertyId()
     let _ = ferroui::durationPropertyId()
+    0
+}
+fn exerciseAbi_59() = {
     let _ = ferroui::dynamicOverflowOrderPropertyId()
     let _ = ferroui::easingPropertyId()
     let _ = ferroui::easingFunctionPropertyId()
@@ -126,7 +105,7 @@ fn exerciseAbi_6() = {
     let _ = ferroui::executionRatioPropertyId()
     0
 }
-fn exerciseAbi_7() = {
+fn exerciseAbi_60() = {
     let _ = ferroui::expandDirectionPropertyId()
     let _ = ferroui::expandedModeThresholdWidthPropertyId()
     let _ = ferroui::exponentPropertyId()
@@ -141,6 +120,9 @@ fn exerciseAbi_7() = {
     let _ = ferroui::filterModePropertyId()
     let _ = ferroui::firstButtonCommandPropertyId()
     let _ = ferroui::firstButtonStylePropertyId()
+    0
+}
+fn exerciseAbi_61() = {
     let _ = ferroui::firstButtonVisibilityPropertyId()
     let _ = ferroui::firstColumnPropertyId()
     let _ = ferroui::firstDayOfWeekPropertyId()
@@ -155,6 +137,9 @@ fn exerciseAbi_7() = {
     let _ = ferroui::flyoutBaseAttachedFlyoutPropertyId()
     let _ = ferroui::flyoutPresenterThemePropertyId()
     let _ = ferroui::focusAdornerPropertyId()
+    0
+}
+fn exerciseAbi_62() = {
     let _ = ferroui::focusablePropertyId()
     let _ = ferroui::fontFamilyPropertyId()
     let _ = ferroui::fontFeaturesPropertyId()
@@ -169,6 +154,9 @@ fn exerciseAbi_7() = {
     let _ = ferroui::footerTemplatePropertyId()
     let _ = ferroui::foregroundPropertyId()
     let _ = ferroui::formatStringPropertyId()
+    0
+}
+fn exerciseAbi_63() = {
     let _ = ferroui::framePropertyId()
     let _ = ferroui::frameSizePropertyId()
     let _ = ferroui::frameThicknessPropertyId()
@@ -183,6 +171,9 @@ fn exerciseAbi_7() = {
     let _ = ferroui::glyphPropertyId()
     let _ = ferroui::glyphRunPropertyId()
     let _ = ferroui::gradientOriginPropertyId()
+    0
+}
+fn exerciseAbi_64() = {
     let _ = ferroui::gradientStopsPropertyId()
     let _ = ferroui::gridColumnPropertyId()
     let _ = ferroui::gridColumnSpanPropertyId()
@@ -197,6 +188,9 @@ fn exerciseAbi_7() = {
     let _ = ferroui::hasBorderPropertyId()
     let _ = ferroui::hasMirrorTransformPropertyId()
     let _ = ferroui::hasOverflowContentPropertyId()
+    0
+}
+fn exerciseAbi_65() = {
     let _ = ferroui::hasSecondaryCommandsPropertyId()
     let _ = ferroui::hasShadowPropertyId()
     let _ = ferroui::hasTitleBarPropertyId()
@@ -211,6 +205,9 @@ fn exerciseAbi_7() = {
     let _ = ferroui::heightPropertyId()
     let _ = ferroui::hideDelayPropertyId()
     let _ = ferroui::hidePromptOnLeavePropertyId()
+    0
+}
+fn exerciseAbi_66() = {
     let _ = ferroui::hidesIfEmptyPropertyId()
     let _ = ferroui::horizontalAlignmentPropertyId()
     let _ = ferroui::horizontalAnchorRatioPropertyId()
@@ -225,6 +222,9 @@ fn exerciseAbi_7() = {
     let _ = ferroui::horizontalSpacingPropertyId()
     let _ = ferroui::hotKeyPropertyId()
     let _ = ferroui::hotKeyManagerHotKeyPropertyId()
+    0
+}
+fn exerciseAbi_67() = {
     let _ = ferroui::iconPropertyId()
     let _ = ferroui::iconElementPropertyId()
     let _ = ferroui::iconSourcePropertyId()
@@ -239,6 +239,9 @@ fn exerciseAbi_7() = {
     let _ = ferroui::incrementalLoadingThresholdPropertyId()
     let _ = ferroui::incrementalLoadingTriggerPropertyId()
     let _ = ferroui::indeterminateEndingOffsetPropertyId()
+    0
+}
+fn exerciseAbi_68() = {
     let _ = ferroui::indeterminateStartingOffsetPropertyId()
     let _ = ferroui::indicatorTemplatePropertyId()
     let _ = ferroui::infoBadgePropertyId()
@@ -247,15 +250,15 @@ fn exerciseAbi_7() = {
     let _ = ferroui::infoBarPanelVerticalOrientationMarginPropertyId()
     let _ = ferroui::inheritsTransformPropertyId()
     let _ = ferroui::initialSetValuePropertyId()
-    0
-}
-fn exerciseAbi_8() = {
     let _ = ferroui::initialsPropertyId()
     let _ = ferroui::inlineTextDecorationsPropertyId()
     let _ = ferroui::inlinesPropertyId()
     let _ = ferroui::innerLeftContentPropertyId()
     let _ = ferroui::innerRightContentPropertyId()
     let _ = ferroui::inputGesturePropertyId()
+    0
+}
+fn exerciseAbi_69() = {
     let _ = ferroui::inputMethodIsInputMethodEnabledPropertyId()
     let _ = ferroui::inputScopePropertyId()
     let _ = ferroui::interactionRatioPropertyId()
@@ -270,6 +273,9 @@ fn exerciseAbi_8() = {
     let _ = ferroui::isCancelPropertyId()
     let _ = ferroui::isCheckedPropertyId()
     let _ = ferroui::isChildSelectedPropertyId()
+    0
+}
+fn exerciseAbi_70() = {
     let _ = ferroui::isClearEnabledPropertyId()
     let _ = ferroui::isClosablePropertyId()
     let _ = ferroui::isClosedPropertyId()
@@ -284,6 +290,9 @@ fn exerciseAbi_8() = {
     let _ = ferroui::isEffectivelyEnabledPropertyId()
     let _ = ferroui::isEnabledPropertyId()
     let _ = ferroui::isExpandablePropertyId()
+    0
+}
+fn exerciseAbi_71() = {
     let _ = ferroui::isExpandedPropertyId()
     let _ = ferroui::isExtendedIntoWindowDecorationsPropertyId()
     let _ = ferroui::isFilledPropertyId()
@@ -298,6 +307,9 @@ fn exerciseAbi_8() = {
     let _ = ferroui::isInOverflowPropertyId()
     let _ = ferroui::isInactiveSelectionHighlightEnabledPropertyId()
     let _ = ferroui::isIndeterminatePropertyId()
+    0
+}
+fn exerciseAbi_72() = {
     let _ = ferroui::isInteractingForRefreshPropertyId()
     let _ = ferroui::isItalicPropertyId()
     let _ = ferroui::isItemClickEnabledPropertyId()
@@ -312,6 +324,9 @@ fn exerciseAbi_8() = {
     let _ = ferroui::isNavigationStackEnabledPropertyId()
     let _ = ferroui::isNextButtonVisiblePropertyId()
     let _ = ferroui::isOpenPropertyId()
+    0
+}
+fn exerciseAbi_73() = {
     let _ = ferroui::isOutOfScopeEnabledPropertyId()
     let _ = ferroui::isOverflowButtonVisiblePropertyId()
     let _ = ferroui::isPaneOpenPropertyId()
@@ -326,6 +341,9 @@ fn exerciseAbi_8() = {
     let _ = ferroui::isSecondaryButtonEnabledPropertyId()
     let _ = ferroui::isSelectedPropertyId()
     let _ = ferroui::isSettingsVisiblePropertyId()
+    0
+}
+fn exerciseAbi_74() = {
     let _ = ferroui::isSnapToTickEnabledPropertyId()
     let _ = ferroui::isSourceGroupedPropertyId()
     let _ = ferroui::isSpellCheckEnabledPropertyId()
@@ -340,6 +358,9 @@ fn exerciseAbi_8() = {
     let _ = ferroui::isTextPredictionEnabledPropertyId()
     let _ = ferroui::isTextSearchEnabledPropertyId()
     let _ = ferroui::isTextSelectionEnabledPropertyId()
+    0
+}
+fn exerciseAbi_75() = {
     let _ = ferroui::isTextTrimmedPropertyId()
     let _ = ferroui::isThreeStatePropertyId()
     let _ = ferroui::isTodayHighlightedPropertyId()
@@ -354,6 +375,9 @@ fn exerciseAbi_8() = {
     let _ = ferroui::isZoomOutButtonEnabledPropertyId()
     let _ = ferroui::isZoomedInViewActivePropertyId()
     let _ = ferroui::italicStatePropertyId()
+    0
+}
+fn exerciseAbi_76() = {
     let _ = ferroui::itemContainerThemePropertyId()
     let _ = ferroui::itemCountPropertyId()
     let _ = ferroui::itemCountTextPropertyId()
@@ -368,7 +392,73 @@ fn exerciseAbi_8() = {
     let _ = ferroui::itemWidthPropertyId()
     let _ = ferroui::itemWidthBottomPropertyId()
     let _ = ferroui::itemWidthCollapsedPropertyId()
+    0
+}
+fn exerciseAbi_77() = {
     let _ = ferroui::itemWidthRightPropertyId()
     let _ = ferroui::itemsAlignmentPropertyId()
+    let _ = ferroui::itemsPanelPropertyId()
+    let _ = ferroui::itemsPathPropertyId()
+    let _ = ferroui::itemsSourcePropertyId()
+    let _ = ferroui::itemsStretchPropertyId()
+    let _ = ferroui::itemsUpdatingScrollModePropertyId()
+    let _ = ferroui::justifyContentPropertyId()
+    let _ = ferroui::keyPropertyId()
+    let _ = ferroui::keySplinePropertyId()
+    let _ = ferroui::keyTextPropertyId()
+    let _ = ferroui::keyTimePropertyId()
+    let _ = ferroui::keyboardIncrementPropertyId()
+    let _ = ferroui::keyboardNavigationIsTabStopPropertyId()
+    0
+}
+fn exerciseAbi_78() = {
+    let _ = ferroui::keyboardNavigationTabIndexPropertyId()
+    let _ = ferroui::keyboardNavigationTabNavigationPropertyId()
+    let _ = ferroui::keyboardNavigationTabOnceActiveElementPropertyId()
+    let _ = ferroui::kindPropertyId()
+    let _ = ferroui::knobTransitionsPropertyId()
+    let _ = ferroui::labelPropertyId()
+    let _ = ferroui::labelPositionPropertyId()
+    let _ = ferroui::labelTemplatePropertyId()
+    let _ = ferroui::labelsPropertyId()
+    let _ = ferroui::languagePropertyId()
+    let _ = ferroui::largeChangePropertyId()
+    let _ = ferroui::largeDisplayPicturePropertyId()
+    let _ = ferroui::lastButtonCommandPropertyId()
+    let _ = ferroui::lastButtonStylePropertyId()
+    0
+}
+fn exerciseAbi_79() = {
+    let _ = ferroui::lastButtonVisibilityPropertyId()
+    let _ = ferroui::lastChildFillPropertyId()
+    let _ = ferroui::lastNamePropertyId()
+    let _ = ferroui::layoutTransformPropertyId()
+    let _ = ferroui::leftHeaderPropertyId()
+    let _ = ferroui::leftHeaderTemplatePropertyId()
+    let _ = ferroui::leftIndentPropertyId()
+    let _ = ferroui::leftItemsPropertyId()
+    let _ = ferroui::leftPaneVisibilityPropertyId()
+    let _ = ferroui::letterSpacingPropertyId()
+    let _ = ferroui::levelPropertyId()
+    let _ = ferroui::lineCapPropertyId()
+    let _ = ferroui::lineHeightPropertyId()
+    let _ = ferroui::lineJoinPropertyId()
+    0
+}
+fn exerciseAbi_80() = {
+    let _ = ferroui::lineSpacingPropertyId()
+    let _ = ferroui::lineSpacingRulePropertyId()
+    let _ = ferroui::lineStackingStrategyPropertyId()
+    let _ = ferroui::listAlignmentPropertyId()
+    let _ = ferroui::listLevelIndexPropertyId()
+    let _ = ferroui::listStartPropertyId()
+    let _ = ferroui::listStylePropertyId()
+    let _ = ferroui::listTabPropertyId()
+    let _ = ferroui::listTypePropertyId()
+    let _ = ferroui::locationPropertyId()
+    let _ = ferroui::macOsPropertiesIsTemplateIconPropertyId()
+    let _ = ferroui::marginPropertyId()
+    let _ = ferroui::maskPropertyId()
+    let _ = ferroui::maskCompletedPropertyId()
     0
 }

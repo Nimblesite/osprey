@@ -3,11 +3,75 @@
 
 namespace allbindings;
 
-fn exerciseObjects_10() = {
+fn exerciseObjects_82() = {
+    let _ = ferroobjects::getIsSecondaryButtonEnabled(object: 0)
+    let _ = ferroobjects::isSelected(object: 0, value: false)
+    let _ = ferroobjects::getIsSelected(object: 0)
+    let _ = ferroobjects::isSettingsVisible(object: 0, value: false)
+    let _ = ferroobjects::getIsSettingsVisible(object: 0)
+    let _ = ferroobjects::isSnapToTickEnabled(object: 0, value: false)
+    let _ = ferroobjects::getIsSnapToTickEnabled(object: 0)
+    let _ = ferroobjects::isSourceGrouped(object: 0, value: false)
+    let _ = ferroobjects::getIsSourceGrouped(object: 0)
+    let _ = ferroobjects::isSpellCheckEnabled(object: 0, value: false)
+    let _ = ferroobjects::getIsSpellCheckEnabled(object: 0)
+    let _ = ferroobjects::isSticky(object: 0, value: false)
+    let _ = ferroobjects::getIsSticky(object: 0)
+    let _ = ferroobjects::isStroked(object: 0, value: false)
+    0
+}
+fn exerciseObjects_83() = {
+    let _ = ferroobjects::getIsStroked(object: 0)
+    let _ = ferroobjects::isSubMenuOpen(object: 0, value: false)
+    let _ = ferroobjects::getIsSubMenuOpen(object: 0)
+    let _ = ferroobjects::isSuggestionListOpen(object: 0, value: false)
+    let _ = ferroobjects::getIsSuggestionListOpen(object: 0)
+    let _ = ferroobjects::isSwipeEnabled(object: 0, value: false)
+    let _ = ferroobjects::getIsSwipeEnabled(object: 0)
+    let _ = ferroobjects::getIsSwiping(object: 0)
+    let _ = ferroobjects::isTabStop(object: 0, value: false)
+    let _ = ferroobjects::getIsTabStop(object: 0)
+    let _ = ferroobjects::isTextCompletionEnabled(object: 0, value: false)
+    let _ = ferroobjects::getIsTextCompletionEnabled(object: 0)
+    let _ = ferroobjects::isTextPredictionEnabled(object: 0, value: false)
+    let _ = ferroobjects::getIsTextPredictionEnabled(object: 0)
+    0
+}
+fn exerciseObjects_84() = {
+    let _ = ferroobjects::isTextSearchEnabled(object: 0, value: false)
+    let _ = ferroobjects::getIsTextSearchEnabled(object: 0)
+    let _ = ferroobjects::isTextSelectionEnabled(object: 0, value: false)
+    let _ = ferroobjects::getIsTextSelectionEnabled(object: 0)
+    let _ = ferroobjects::getIsTextTrimmed(object: 0)
+    let _ = ferroobjects::isThreeState(object: 0, value: false)
+    let _ = ferroobjects::getIsThreeState(object: 0)
+    let _ = ferroobjects::isTodayHighlighted(object: 0, value: false)
+    let _ = ferroobjects::getIsTodayHighlighted(object: 0)
+    let _ = ferroobjects::isTransitionReversed(object: 0, value: false)
+    let _ = ferroobjects::getIsTransitionReversed(object: 0)
+    let _ = ferroobjects::getIsUnderlined(object: 0)
+    let _ = ferroobjects::isUndoEnabled(object: 0, value: false)
+    let _ = ferroobjects::getIsUndoEnabled(object: 0)
+    0
+}
+fn exerciseObjects_85() = {
+    let _ = ferroobjects::getIsUsingOverlayLayer(object: 0)
+    let _ = ferroobjects::isVisible(object: 0, value: false)
+    let _ = ferroobjects::getIsVisible(object: 0)
+    let _ = ferroobjects::isVisited(object: 0, value: false)
+    let _ = ferroobjects::getIsVisited(object: 0)
+    let _ = ferroobjects::isWeekNumberVisible(object: 0, value: false)
+    let _ = ferroobjects::getIsWeekNumberVisible(object: 0)
+    let _ = ferroobjects::isWrapEnabled(object: 0, value: false)
+    let _ = ferroobjects::getIsWrapEnabled(object: 0)
+    let _ = ferroobjects::isZoomOutButtonEnabled(object: 0, value: false)
     let _ = ferroobjects::getIsZoomOutButtonEnabled(object: 0)
     let _ = ferroobjects::isZoomedInViewActive(object: 0, value: false)
     let _ = ferroobjects::getIsZoomedInViewActive(object: 0)
     let _ = ferroobjects::getItalicState(object: 0)
+    0
+}
+fn exerciseObjects_86() = {
     let _ = ferroobjects::itemContainerThemeObject(object: 0, value: 0)
     let _ = ferroobjects::getItemCount(object: 0)
     let _ = ferroobjects::getItemCountText(object: 0)
@@ -22,6 +86,9 @@ fn exerciseObjects_10() = {
     let _ = ferroobjects::getItemWidth(object: 0)
     let _ = ferroobjects::itemWidthBottom(object: 0, value: 0.0)
     let _ = ferroobjects::getItemWidthBottom(object: 0)
+    0
+}
+fn exerciseObjects_87() = {
     let _ = ferroobjects::itemWidthCollapsed(object: 0, value: 0.0)
     let _ = ferroobjects::getItemWidthCollapsed(object: 0)
     let _ = ferroobjects::itemWidthRight(object: 0, value: 0.0)
@@ -36,6 +103,9 @@ fn exerciseObjects_10() = {
     let _ = ferroobjects::justifyContent(object: 0, value: ferroui::FlexJustifyContentFlexStart)
     let _ = ferroobjects::keyOfOf(object: 0, value: ferroui::KeyNone)
     let _ = ferroobjects::keyOfObject(object: 0, value: 0)
+    0
+}
+fn exerciseObjects_88() = {
     let _ = ferroobjects::keySplineObject(object: 0, value: 0)
     let _ = ferroobjects::getKeyText(object: 0)
     let _ = ferroobjects::keyTime(object: 0, value: "")
@@ -50,6 +120,9 @@ fn exerciseObjects_10() = {
     let _ = ferroobjects::keyboardNavigationTabOnceActiveElementObject(object: 0, value: 0)
     let _ = ferroobjects::kind(object: 0, value: ferroui::MicaKindBase)
     let _ = ferroobjects::kindStandardUICommandKind(object: 0, value: ferroui::StandardUiCommandKindNone)
+    0
+}
+fn exerciseObjects_89() = {
     let _ = ferroobjects::knobTransitions(object: 0, value: "")
     let _ = ferroobjects::getKnobTransitions(object: 0)
     let _ = ferroobjects::labelOf(object: 0, value: "")
@@ -64,6 +137,9 @@ fn exerciseObjects_10() = {
     let _ = ferroobjects::lastButtonVisibility(object: 0, value: ferroui::PagerControlButtonVisibilityVisible)
     let _ = ferroobjects::lastChildFill(object: 0, value: false)
     let _ = ferroobjects::getLastChildFill(object: 0)
+    0
+}
+fn exerciseObjects_90() = {
     let _ = ferroobjects::lastName(object: 0, value: "")
     let _ = ferroobjects::getLastName(object: 0)
     let _ = ferroobjects::layoutTransform(object: 0, value: "")
@@ -78,6 +154,9 @@ fn exerciseObjects_10() = {
     let _ = ferroobjects::getLeftPaneVisibility(object: 0)
     let _ = ferroobjects::letterSpacing(object: 0, value: 0.0)
     let _ = ferroobjects::getLetterSpacing(object: 0)
+    0
+}
+fn exerciseObjects_91() = {
     let _ = ferroobjects::getLevel(object: 0)
     let _ = ferroobjects::lineCap(object: 0, value: ferroui::PenLineCapFlat)
     let _ = ferroobjects::lineHeight(object: 0, value: 0.0)
@@ -92,6 +171,9 @@ fn exerciseObjects_10() = {
     let _ = ferroobjects::getListLevelIndex(object: 0)
     let _ = ferroobjects::listStart(object: 0, value: 0)
     let _ = ferroobjects::getListStart(object: 0)
+    0
+}
+fn exerciseObjects_92() = {
     let _ = ferroobjects::listStyle(object: 0, value: ferroui::MarkerStyleParenthesis)
     let _ = ferroobjects::listTab(object: 0, value: 0.0)
     let _ = ferroobjects::getListTab(object: 0)
@@ -106,6 +188,9 @@ fn exerciseObjects_10() = {
     let _ = ferroobjects::getMaskCompleted(object: 0)
     let _ = ferroobjects::getMaskFull(object: 0)
     let _ = ferroobjects::materialObject(object: 0, value: 0)
+    0
+}
+fn exerciseObjects_93() = {
     let _ = ferroobjects::materialOpacity(object: 0, value: 0.0)
     let _ = ferroobjects::getMaterialOpacity(object: 0)
     let _ = ferroobjects::matrix(object: 0, value: "")
@@ -120,13 +205,13 @@ fn exerciseObjects_10() = {
     let _ = ferroobjects::getMaxItems(object: 0)
     let _ = ferroobjects::maxLength(object: 0, value: 0)
     let _ = ferroobjects::getMaxLength(object: 0)
+    0
+}
+fn exerciseObjects_94() = {
     let _ = ferroobjects::maxLines(object: 0, value: 0)
     let _ = ferroobjects::getMaxLines(object: 0)
     let _ = ferroobjects::maxRating(object: 0, value: 0)
     let _ = ferroobjects::getMaxRating(object: 0)
-    0
-}
-fn exerciseObjects_11() = {
     let _ = ferroobjects::getMaxSideLength(object: 0)
     let _ = ferroobjects::maxSuggestionListHeight(object: 0, value: 0.0)
     let _ = ferroobjects::getMaxSuggestionListHeight(object: 0)
@@ -137,6 +222,9 @@ fn exerciseObjects_11() = {
     let _ = ferroobjects::maxYear(object: 0, value: "")
     let _ = ferroobjects::getMaxYear(object: 0)
     let _ = ferroobjects::maxZoomFactor(object: 0, value: 0.0)
+    0
+}
+fn exerciseObjects_95() = {
     let _ = ferroobjects::getMaxZoomFactor(object: 0)
     let _ = ferroobjects::maximum(object: 0, value: 0.0)
     let _ = ferroobjects::maximumText(object: 0, value: "")
@@ -151,6 +239,9 @@ fn exerciseObjects_11() = {
     let _ = ferroobjects::message(object: 0, value: "")
     let _ = ferroobjects::getMessage(object: 0)
     let _ = ferroobjects::minHeight(object: 0, value: 0.0)
+    0
+}
+fn exerciseObjects_96() = {
     let _ = ferroobjects::getMinHeight(object: 0)
     let _ = ferroobjects::minLines(object: 0, value: 0)
     let _ = ferroobjects::getMinLines(object: 0)
@@ -165,6 +256,9 @@ fn exerciseObjects_11() = {
     let _ = ferroobjects::minZoomFactor(object: 0, value: 0.0)
     let _ = ferroobjects::getMinZoomFactor(object: 0)
     let _ = ferroobjects::minimum(object: 0, value: 0.0)
+    0
+}
+fn exerciseObjects_97() = {
     let _ = ferroobjects::minimumText(object: 0, value: "")
     let _ = ferroobjects::getMinimum(object: 0)
     let _ = ferroobjects::minimumPopulateDelay(object: 0, value: "")
@@ -179,6 +273,9 @@ fn exerciseObjects_11() = {
     let _ = ferroobjects::getMiterLimit(object: 0)
     let _ = ferroobjects::mode(object: 0, value: ferroui::SwipeModeReveal)
     let _ = ferroobjects::modifiers(object: 0, value: "")
+    0
+}
+fn exerciseObjects_98() = {
     let _ = ferroobjects::getModifiers(object: 0)
     let _ = ferroobjects::monthFormat(object: 0, value: "")
     let _ = ferroobjects::getMonthFormat(object: 0)
@@ -193,6 +290,9 @@ fn exerciseObjects_11() = {
     let _ = ferroobjects::nativeMenuInfoIsNativeMenuExported(object: 0, value: false)
     let _ = ferroobjects::getNativeMenuInfoIsNativeMenuExported(object: 0)
     let _ = ferroobjects::nativeMenuInfoMenuObject(object: 0, value: 0)
+    0
+}
+fn exerciseObjects_99() = {
     let _ = ferroobjects::navigateUri(object: 0, value: "")
     let _ = ferroobjects::getNavigateUri(object: 0)
     let _ = ferroobjects::navigationCacheMode(object: 0, value: ferroui::NavigationCacheModeDisabled)
@@ -207,6 +307,9 @@ fn exerciseObjects_11() = {
     let _ = ferroobjects::getNavigationPageHasBackButton(object: 0)
     let _ = ferroobjects::navigationPageHasNavigationBar(object: 0, value: false)
     let _ = ferroobjects::getNavigationPageHasNavigationBar(object: 0)
+    0
+}
+fn exerciseObjects_100() = {
     let _ = ferroobjects::navigationPageIsBackButtonEnabled(object: 0, value: false)
     let _ = ferroobjects::getNavigationPageIsBackButtonEnabled(object: 0)
     let _ = ferroobjects::navigationPageTopCommandBarObject(object: 0, value: 0)
@@ -221,6 +324,9 @@ fn exerciseObjects_11() = {
     let _ = ferroobjects::notificationType(object: 0, value: ferroui::NotificationTypeInformation)
     let _ = ferroobjects::numberOfPages(object: 0, value: 0)
     let _ = ferroobjects::getNumberOfPages(object: 0)
+    0
+}
+fn exerciseObjects_101() = {
     let _ = ferroobjects::numericUpDownTextAlignment(object: 0, value: ferroui::TextAlignmentLeft)
     let _ = ferroobjects::off(object: 0, value: "")
     let _ = ferroobjects::offObject(object: 0, value: 0)
@@ -235,6 +341,9 @@ fn exerciseObjects_11() = {
     let _ = ferroobjects::getOffsetY(object: 0)
     let _ = ferroobjects::on(object: 0, value: "")
     let _ = ferroobjects::onObject(object: 0, value: 0)
+    0
+}
+fn exerciseObjects_102() = {
     let _ = ferroobjects::getOn(object: 0)
     let _ = ferroobjects::opacity(object: 0, value: 0.0)
     let _ = ferroobjects::getOpacity(object: 0)
@@ -247,11 +356,11 @@ fn exerciseObjects_11() = {
     let _ = ferroobjects::oscillations(object: 0, value: 0)
     let _ = ferroobjects::getOscillations(object: 0)
     let _ = ferroobjects::overflowButtonVisibility(object: 0, value: ferroui::CommandBarOverflowButtonVisibilityAuto)
-    0
-}
-fn exerciseObjects_12() = {
     let _ = ferroobjects::overflowButtonVisibilityFlag(object: 0, value: false)
     let _ = ferroobjects::overflowContentTargetObject(object: 0, value: 0)
+    0
+}
+fn exerciseObjects_103() = {
     let _ = ferroobjects::overlayDismissEventPassThrough(object: 0, value: false)
     let _ = ferroobjects::getOverlayDismissEventPassThrough(object: 0)
     let _ = ferroobjects::overlayInputPassThroughElementObject(object: 0, value: 0)
@@ -266,6 +375,9 @@ fn exerciseObjects_12() = {
     let _ = ferroobjects::getPane(object: 0)
     let _ = ferroobjects::paneBackground(object: 0, value: "")
     let _ = ferroobjects::getPaneBackground(object: 0)
+    0
+}
+fn exerciseObjects_104() = {
     let _ = ferroobjects::paneColumnGridLength(object: 0, value: "")
     let _ = ferroobjects::getPaneColumnGridLength(object: 0)
     let _ = ferroobjects::paneCustomContentObject(object: 0, value: 0)
@@ -280,6 +392,9 @@ fn exerciseObjects_12() = {
     let _ = ferroobjects::paneToggleButtonStyleObject(object: 0, value: 0)
     let _ = ferroobjects::paneToggleButtonVisibility(object: 0, value: false)
     let _ = ferroobjects::getPaneToggleButtonVisibility(object: 0)
+    0
+}
+fn exerciseObjects_105() = {
     let _ = ferroobjects::paneToggleButtonWidth(object: 0, value: 0.0)
     let _ = ferroobjects::getPaneToggleButtonWidth(object: 0)
     let _ = ferroobjects::panelType(object: 0, value: ferroui::DateTimePickerPanelTypeYear)
@@ -294,6 +409,9 @@ fn exerciseObjects_12() = {
     let _ = ferroobjects::placeholderImage(object: 0, value: "")
     let _ = ferroobjects::getPlaceholderImage(object: 0)
     let _ = ferroobjects::placeholderText(object: 0, value: "")
+    0
+}
+fn exerciseObjects_106() = {
     let _ = ferroobjects::getPlaceholderText(object: 0)
     let _ = ferroobjects::placeholderValue(object: 0, value: 0.0)
     let _ = ferroobjects::getPlaceholderValue(object: 0)
@@ -308,6 +426,9 @@ fn exerciseObjects_12() = {
     let _ = ferroobjects::placementRect(object: 0, value: "")
     let _ = ferroobjects::getPlacementRect(object: 0)
     let _ = ferroobjects::placementTargetObject(object: 0, value: 0)
+    0
+}
+fn exerciseObjects_107() = {
     let _ = ferroobjects::platformDialogDestructiveButton(object: 0, value: ferroui::ContentDialogButtonNone)
     let _ = ferroobjects::platformDialogUseSystemDialog(object: 0, value: false)
     let _ = ferroobjects::getPlatformDialogUseSystemDialog(object: 0)
@@ -322,6 +443,9 @@ fn exerciseObjects_12() = {
     let _ = ferroobjects::getPoint2(object: 0)
     let _ = ferroobjects::point3(object: 0, value: "")
     let _ = ferroobjects::getPoint3(object: 0)
+    0
+}
+fn exerciseObjects_108() = {
     let _ = ferroobjects::pointerOverGlyph(object: 0, value: "")
     let _ = ferroobjects::getPointerOverGlyph(object: 0)
     let _ = ferroobjects::pointerOverImage(object: 0, value: "")
@@ -336,39 +460,5 @@ fn exerciseObjects_12() = {
     let _ = ferroobjects::getPopupTakesFocusFromNativeControl(object: 0)
     let _ = ferroobjects::position(object: 0, value: ferroui::NotificationPositionTopLeft)
     let _ = ferroobjects::power(object: 0, value: 0.0)
-    let _ = ferroobjects::getPower(object: 0)
-    let _ = ferroobjects::preeditText(object: 0, value: "")
-    let _ = ferroobjects::getPreeditText(object: 0)
-    let _ = ferroobjects::preeditTextCursorPosition(object: 0, value: 0)
-    let _ = ferroobjects::getPreeditTextCursorPosition(object: 0)
-    let _ = ferroobjects::preferSmallImage(object: 0, value: false)
-    let _ = ferroobjects::getPreferSmallImage(object: 0)
-    let _ = ferroobjects::prefixText(object: 0, value: "")
-    let _ = ferroobjects::getPrefixText(object: 0)
-    let _ = ferroobjects::previousButtonStyleObject(object: 0, value: 0)
-    let _ = ferroobjects::previousButtonThemeObject(object: 0, value: 0)
-    let _ = ferroobjects::previousButtonVisibility(object: 0, value: ferroui::PagerControlButtonVisibilityVisible)
-    let _ = ferroobjects::previousButtonVisibilityPipsPagerButtonVisibility(object: 0, value: ferroui::PipsPagerButtonVisibilityVisible)
-    let _ = ferroobjects::primaryButtonCommandParameter(object: 0, value: "")
-    let _ = ferroobjects::primaryButtonCommandParameterObject(object: 0, value: 0)
-    let _ = ferroobjects::getPrimaryButtonCommandParameter(object: 0)
-    let _ = ferroobjects::primaryButtonText(object: 0, value: "")
-    let _ = ferroobjects::getPrimaryButtonText(object: 0)
-    let _ = ferroobjects::primaryCommands(object: 0, value: "")
-    let _ = ferroobjects::getPrimaryCommands(object: 0)
-    let _ = ferroobjects::progress(object: 0, value: 0.0)
-    let _ = ferroobjects::getProgress(object: 0)
-    let _ = ferroobjects::progressTextFormat(object: 0, value: "")
-    let _ = ferroobjects::getProgressTextFormat(object: 0)
-    let _ = ferroobjects::pullDirection(object: 0, value: ferroui::PullDirectionTopToBottom)
-    let _ = ferroobjects::queryIconObject(object: 0, value: 0)
-    let _ = ferroobjects::radius(object: 0, value: 0.0)
-    let _ = ferroobjects::getRadius(object: 0)
-    let _ = ferroobjects::radiusX(object: 0, value: 0.0)
-    let _ = ferroobjects::radiusXText(object: 0, value: "")
-    let _ = ferroobjects::getRadiusX(object: 0)
-    let _ = ferroobjects::radiusY(object: 0, value: 0.0)
-    let _ = ferroobjects::radiusYText(object: 0, value: "")
-    let _ = ferroobjects::getRadiusY(object: 0)
     0
 }

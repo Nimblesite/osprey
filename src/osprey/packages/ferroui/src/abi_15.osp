@@ -73,8 +73,13 @@ fn windowDecorationsElementRoleValue(value) = match value {
     WindowDecorationsElementRoleResizeSw => 11
     WindowDecorationsElementRoleCloseButton => 12
     WindowDecorationsElementRoleMinimizeButton => 13
+    _ => windowDecorationsElementRoleValue_1(value)
+}
+
+fn windowDecorationsElementRoleValue_1(value) = match value {
     WindowDecorationsElementRoleMaximizeButton => 14
     WindowDecorationsElementRoleFullScreenButton => 15
+    _ => -1
 }
 
 // Determines the startup location of the window.

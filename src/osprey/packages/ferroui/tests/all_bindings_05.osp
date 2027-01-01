@@ -3,79 +3,7 @@
 
 namespace allbindings;
 
-fn exerciseAbi_12() = {
-    let _ = ferroui::spreadMethodPropertyId()
-    let _ = ferroui::springinessPropertyId()
-    let _ = ferroui::startAnglePropertyId()
-    let _ = ferroui::startPointPropertyId()
-    let _ = ferroui::statePropertyId()
-    let _ = ferroui::staysOpenOnClickPropertyId()
-    let _ = ferroui::stepFrequencyPropertyId()
-    let _ = ferroui::storyboardTargetNamePropertyId()
-    let _ = ferroui::storyboardTargetPropertyPropertyId()
-    let _ = ferroui::stretchPropertyId()
-    let _ = ferroui::stretchDirectionPropertyId()
-    let _ = ferroui::strokePropertyId()
-    let _ = ferroui::strokeDashArrayPropertyId()
-    let _ = ferroui::strokeDashOffsetPropertyId()
-    let _ = ferroui::strokeJoinPropertyId()
-    let _ = ferroui::strokeLineCapPropertyId()
-    let _ = ferroui::strokeMiterLimitPropertyId()
-    let _ = ferroui::strokeOffsetPropertyId()
-    let _ = ferroui::strokeOffsetUnitPropertyId()
-    let _ = ferroui::strokeThicknessPropertyId()
-    let _ = ferroui::strokeThicknessUnitPropertyId()
-    let _ = ferroui::subtitlePropertyId()
-    let _ = ferroui::suffixTextPropertyId()
-    let _ = ferroui::sweepAnglePropertyId()
-    let _ = ferroui::sweepDirectionPropertyId()
-    let _ = ferroui::symbolPropertyId()
-    let _ = ferroui::systemBackdropPropertyId()
-    let _ = ferroui::tabGeometryPropertyId()
-    let _ = ferroui::tabIndexPropertyId()
-    let _ = ferroui::tabItemTemplatePropertyId()
-    let _ = ferroui::tabItemsPropertyId()
-    let _ = ferroui::tabItemsSourcePropertyId()
-    let _ = ferroui::tabPlacementPropertyId()
-    let _ = ferroui::tabStopsPropertyId()
-    let _ = ferroui::tabStripFooterPropertyId()
-    let _ = ferroui::tabStripFooterTemplatePropertyId()
-    let _ = ferroui::tabStripHeaderPropertyId()
-    let _ = ferroui::tabStripHeaderTemplatePropertyId()
-    let _ = ferroui::tabStripPlacementPropertyId()
-    let _ = ferroui::tabViewTemplateSettingsPropertyId()
-    let _ = ferroui::tabWidthModePropertyId()
-    let _ = ferroui::tabbedPageIsTabEnabledPropertyId()
-    let _ = ferroui::tableViewPropertyId()
-    let _ = ferroui::tagPropertyId()
-    let _ = ferroui::targetPropertyId()
-    let _ = ferroui::targetNamePropertyId()
-    let _ = ferroui::targetThemePropertyId()
-    let _ = ferroui::templatePropertyId()
-    let _ = ferroui::templateSettingsPropertyId()
-    let _ = ferroui::templatedControlIsTemplateFocusTargetPropertyId()
-    let _ = ferroui::templatedParentPropertyId()
-    let _ = ferroui::textPropertyId()
-    let _ = ferroui::textAlignmentPropertyId()
-    let _ = ferroui::textBlockBaselineOffsetPropertyId()
-    let _ = ferroui::textBlockLayoutRoundingPlacementPropertyId()
-    let _ = ferroui::textBlockLineHeightPropertyId()
-    let _ = ferroui::textBlockLineSpacingPropertyId()
-    let _ = ferroui::textBlockMaxLinesPropertyId()
-    let _ = ferroui::textBlockTextAlignmentPropertyId()
-    let _ = ferroui::textBlockTextLineBoundsPropertyId()
-    let _ = ferroui::textBlockTextTrimmingPropertyId()
-    let _ = ferroui::textBlockTextWrappingPropertyId()
-    let _ = ferroui::textBoxLineHeightPropertyId()
-    let _ = ferroui::textBoxTextAlignmentPropertyId()
-    let _ = ferroui::textBoxTextWrappingPropertyId()
-    let _ = ferroui::textConverterPropertyId()
-    let _ = ferroui::textDecorationsPropertyId()
-    let _ = ferroui::textElementFontFamilyPropertyId()
-    let _ = ferroui::textElementFontFeaturesPropertyId()
-    let _ = ferroui::textElementFontSizePropertyId()
-    let _ = ferroui::textElementFontStretchPropertyId()
-    let _ = ferroui::textElementFontStylePropertyId()
+fn exerciseAbi_108() = {
     let _ = ferroui::textElementFontWeightPropertyId()
     let _ = ferroui::textElementForegroundPropertyId()
     let _ = ferroui::textElementLanguagePropertyId()
@@ -90,6 +18,9 @@ fn exerciseAbi_12() = {
     let _ = ferroui::textInputOptionsLowercasePropertyId()
     let _ = ferroui::textInputOptionsMultilinePropertyId()
     let _ = ferroui::textInputOptionsReturnKeyTypePropertyId()
+    0
+}
+fn exerciseAbi_109() = {
     let _ = ferroui::textInputOptionsShowSuggestionsPropertyId()
     let _ = ferroui::textInputOptionsUppercasePropertyId()
     let _ = ferroui::textLineBoundsPropertyId()
@@ -104,6 +35,9 @@ fn exerciseAbi_12() = {
     let _ = ferroui::textSelectorPropertyId()
     let _ = ferroui::textStyleOverridesPropertyId()
     let _ = ferroui::textTrimmingPropertyId()
+    0
+}
+fn exerciseAbi_110() = {
     let _ = ferroui::textWrappingPropertyId()
     let _ = ferroui::themePropertyId()
     let _ = ferroui::thicknessPropertyId()
@@ -118,15 +52,15 @@ fn exerciseAbi_12() = {
     let _ = ferroui::tintColorPropertyId()
     let _ = ferroui::tintLuminosityOpacityPropertyId()
     let _ = ferroui::tintOpacityPropertyId()
+    0
+}
+fn exerciseAbi_111() = {
     let _ = ferroui::tintTransitionDurationPropertyId()
     let _ = ferroui::titlePropertyId()
     let _ = ferroui::titleBarIsDragRegionPropertyId()
     let _ = ferroui::titleBarHeightPropertyId()
     let _ = ferroui::titleTemplatePropertyId()
     let _ = ferroui::toPropertyId()
-    0
-}
-fn exerciseAbi_13() = {
     let _ = ferroui::toggleTypePropertyId()
     let _ = ferroui::toolTipPropertyId()
     let _ = ferroui::toolTipBetweenShowDelayPropertyId()
@@ -135,6 +69,9 @@ fn exerciseAbi_13() = {
     let _ = ferroui::toolTipIsOpenPropertyId()
     let _ = ferroui::toolTipKeyboardAcceleratorPlacementModePropertyId()
     let _ = ferroui::toolTipPlacementPropertyId()
+    0
+}
+fn exerciseAbi_112() = {
     let _ = ferroui::toolTipServiceEnabledPropertyId()
     let _ = ferroui::toolTipShouldUseOverlayLayerPropertyId()
     let _ = ferroui::toolTipShowDelayPropertyId()
@@ -149,6 +86,9 @@ fn exerciseAbi_13() = {
     let _ = ferroui::topLevelSystemBarColorPropertyId()
     let _ = ferroui::topPaddingPropertyId()
     let _ = ferroui::topPaneVisibilityPropertyId()
+    0
+}
+fn exerciseAbi_113() = {
     let _ = ferroui::topmostPropertyId()
     let _ = ferroui::transformPropertyId()
     let _ = ferroui::transformOriginPropertyId()
@@ -163,6 +103,9 @@ fn exerciseAbi_13() = {
     let _ = ferroui::typographyCaseSensitiveFormsPropertyId()
     let _ = ferroui::typographyContextualAlternatesPropertyId()
     let _ = ferroui::typographyContextualLigaturesPropertyId()
+    0
+}
+fn exerciseAbi_114() = {
     let _ = ferroui::typographyContextualSwashesPropertyId()
     let _ = ferroui::typographyDiscretionaryLigaturesPropertyId()
     let _ = ferroui::typographyEastAsianExpertFormsPropertyId()
@@ -177,6 +120,9 @@ fn exerciseAbi_13() = {
     let _ = ferroui::typographyNumeralStylePropertyId()
     let _ = ferroui::typographySlashedZeroPropertyId()
     let _ = ferroui::typographyStandardLigaturesPropertyId()
+    0
+}
+fn exerciseAbi_115() = {
     let _ = ferroui::typographyStandardSwashesPropertyId()
     let _ = ferroui::typographyStylisticAlternatesPropertyId()
     let _ = ferroui::typographyStylisticSet1PropertyId()
@@ -191,6 +137,9 @@ fn exerciseAbi_13() = {
     let _ = ferroui::typographyStylisticSet18PropertyId()
     let _ = ferroui::typographyStylisticSet19PropertyId()
     let _ = ferroui::typographyStylisticSet2PropertyId()
+    0
+}
+fn exerciseAbi_116() = {
     let _ = ferroui::typographyStylisticSet20PropertyId()
     let _ = ferroui::typographyStylisticSet3PropertyId()
     let _ = ferroui::typographyStylisticSet4PropertyId()
@@ -205,6 +154,9 @@ fn exerciseAbi_13() = {
     let _ = ferroui::undoLimitPropertyId()
     let _ = ferroui::unsetGlyphPropertyId()
     let _ = ferroui::unsetImagePropertyId()
+    0
+}
+fn exerciseAbi_117() = {
     let _ = ferroui::updateTextOnSelectPropertyId()
     let _ = ferroui::useFloatingPlaceholderPropertyId()
     let _ = ferroui::useLayoutRoundingPropertyId()
@@ -219,6 +171,9 @@ fn exerciseAbi_13() = {
     let _ = ferroui::variableSizedWrapGridColumnSpanPropertyId()
     let _ = ferroui::variableSizedWrapGridRowSpanPropertyId()
     let _ = ferroui::verticalAlignmentPropertyId()
+    0
+}
+fn exerciseAbi_118() = {
     let _ = ferroui::verticalAnchorRatioPropertyId()
     let _ = ferroui::verticalChildrenAlignmentPropertyId()
     let _ = ferroui::verticalContentAlignmentPropertyId()
@@ -233,6 +188,9 @@ fn exerciseAbi_13() = {
     let _ = ferroui::viewportPropertyId()
     let _ = ferroui::viewportFractionPropertyId()
     let _ = ferroui::viewportSizePropertyId()
+    0
+}
+fn exerciseAbi_119() = {
     let _ = ferroui::visibilityPropertyId()
     let _ = ferroui::visualPropertyId()
     let _ = ferroui::visualFlowDirectionPropertyId()
@@ -249,7 +207,7 @@ fn exerciseAbi_13() = {
     let _ = ferroui::windowDecorationPropertiesElementRolePropertyId()
     0
 }
-fn exerciseAbi_14() = {
+fn exerciseAbi_120() = {
     let _ = ferroui::windowDecorationsPropertyId()
     let _ = ferroui::windowDecorationsThemePropertyId()
     let _ = ferroui::windowDrawnDecorationsTitleBarDecorationsPropertyId()
@@ -264,6 +222,9 @@ fn exerciseAbi_14() = {
     let _ = ferroui::x11PropertiesWmClassPropertyId()
     let _ = ferroui::xyFocusNavigationModesPropertyId()
     let _ = ferroui::xamlAmbientLightIsTargetPropertyId()
+    0
+}
+fn exerciseAbi_121() = {
     let _ = ferroui::xamlBindingHelperDataTemplateComponentPropertyId()
     let _ = ferroui::yPropertyId()
     let _ = ferroui::yearFormatPropertyId()
@@ -278,6 +239,9 @@ fn exerciseAbi_14() = {
     let _ = ferroui::scrollViewerOverscrollEffectPropertyId()
     let _ = ferroui::scrollViewerScrollPhysicsPropertyId()
     let _ = ferroui::isTitleBarAutoPaddingEnabledPropertyId()
+    0
+}
+fn exerciseAbi_122() = {
     let _ = ferroui::shoulderNavigationEnabledPropertyId()
     let _ = ferroui::isTextScaleFactorEnabledPropertyId()
     let _ = ferroui::textElementIsTextScaleFactorEnabledPropertyId()
@@ -292,6 +256,9 @@ fn exerciseAbi_14() = {
     let _ = ferroui::topLevelAutoInputPanePaddingPropertyId()
     let _ = ferroui::platformMenuUseSystemMenuPropertyId()
     let _ = ferroui::autofillGroupPropertyId()
+    0
+}
+fn exerciseAbi_123() = {
     let _ = ferroui::autofillIsEnabledPropertyId()
     let _ = ferroui::backdropEffectPropertyId()
     let _ = ferroui::backdropEffectBoundsSourcePropertyId()
@@ -306,6 +273,9 @@ fn exerciseAbi_14() = {
     let _ = ferroui::beginningEditEventId()
     let _ = ferroui::cellEditEndingEventId()
     let _ = ferroui::clickEventId()
+    0
+}
+fn exerciseAbi_124() = {
     let _ = ferroui::closedEventId()
     let _ = ferroui::closingEventId()
     let _ = ferroui::collapsedEventId()
@@ -320,6 +290,9 @@ fn exerciseAbi_14() = {
     let _ = ferroui::dragDeltaEventId()
     let _ = ferroui::dragEnterEventId()
     let _ = ferroui::dragLeaveEventId()
+    0
+}
+fn exerciseAbi_125() = {
     let _ = ferroui::dragOverEventId()
     let _ = ferroui::dragStartedEventId()
     let _ = ferroui::dropEventId()
@@ -334,6 +307,9 @@ fn exerciseAbi_14() = {
     let _ = ferroui::isCheckedChangedEventId()
     let _ = ferroui::isSelectedChangedEventId()
     let _ = ferroui::isTextTrimmedChangedEventId()
+    0
+}
+fn exerciseAbi_126() = {
     let _ = ferroui::keyDownEventId()
     let _ = ferroui::keyUpEventId()
     let _ = ferroui::loadedEventId()
@@ -348,6 +324,9 @@ fn exerciseAbi_14() = {
     let _ = ferroui::paneOpenedEventId()
     let _ = ferroui::paneOpeningEventId()
     let _ = ferroui::pastingFromClipboardEventId()
+    0
+}
+fn exerciseAbi_127() = {
     let _ = ferroui::pinchEventId()
     let _ = ferroui::pinchEndedEventId()
     let _ = ferroui::pointerCaptureChangingEventId()
@@ -362,6 +341,9 @@ fn exerciseAbi_14() = {
     let _ = ferroui::pointerTouchPadGestureMagnifyEventId()
     let _ = ferroui::pointerTouchPadGestureRotateEventId()
     let _ = ferroui::pointerTouchPadGestureSwipeEventId()
+    0
+}
+fn exerciseAbi_128() = {
     let _ = ferroui::pointerWheelChangedEventId()
     let _ = ferroui::pullGestureEventId()
     let _ = ferroui::pullGestureEndedEventId()
@@ -370,5 +352,113 @@ fn exerciseAbi_14() = {
     let _ = ferroui::refreshRequestedEventId()
     let _ = ferroui::refreshStartedEventId()
     let _ = ferroui::refreshStateChangedEventId()
+    let _ = ferroui::requestBringIntoViewEventId()
+    let _ = ferroui::rightTappedEventId()
+    let _ = ferroui::scrollChangedEventId()
+    let _ = ferroui::scrollGestureEventId()
+    let _ = ferroui::scrollGestureEndedEventId()
+    let _ = ferroui::scrollGestureInertiaStartingEventId()
+    0
+}
+fn exerciseAbi_129() = {
+    let _ = ferroui::selectedIndexChangedEventId()
+    let _ = ferroui::selectionChangedEventId()
+    let _ = ferroui::selectionChangingEventId()
+    let _ = ferroui::sizeChangedEventId()
+    let _ = ferroui::sortedEventId()
+    let _ = ferroui::spinEventId()
+    let _ = ferroui::submenuOpenedEventId()
+    let _ = ferroui::swipeGestureEventId()
+    let _ = ferroui::swipeGestureEndedEventId()
+    let _ = ferroui::tappedEventId()
+    let _ = ferroui::templateAppliedEventId()
+    let _ = ferroui::textChangedEventId()
+    let _ = ferroui::textChangingEventId()
+    let _ = ferroui::textCompositionChangedEventId()
+    0
+}
+fn exerciseAbi_130() = {
+    let _ = ferroui::textCompositionEndedEventId()
+    let _ = ferroui::textCompositionStartedEventId()
+    let _ = ferroui::textInputEventId()
+    let _ = ferroui::textInputMethodClientRequestedEventId()
+    let _ = ferroui::toggleRequestedEventId()
+    let _ = ferroui::toolTipClosingEventId()
+    let _ = ferroui::toolTipOpeningEventId()
+    let _ = ferroui::transitionCompletedEventId()
+    let _ = ferroui::unloadedEventId()
+    let _ = ferroui::valueChangedEventId()
+    let _ = ferroui::verticalSnapPointsChangedEventId()
+    let _ = ferroui::windowClosedEventId()
+    let _ = ferroui::windowOpenedEventId()
+    let _ = ferroui::textInputMethodClientRequeryRequestedEventId()
+    0
+}
+fn exerciseAbi_131() = {
+    let _ = ferroui::backGestureCancelledEventId()
+    let _ = ferroui::backGestureProgressedEventId()
+    let _ = ferroui::backGestureStartedEventId()
+    let _ = ferroui::registerTypes()
+    let _ = ferroui::accessibilityViewValue(value: ferroui::AccessibilityViewDefault)
+    let _ = ferroui::accessibilityViewValue(value: ferroui::AccessibilityViewRaw)
+    let _ = ferroui::accessibilityViewValue(value: ferroui::AccessibilityViewControl)
+    let _ = ferroui::accessibilityViewValue(value: ferroui::AccessibilityViewContent)
+    let _ = ferroui::acrylicBackgroundSourceValue(value: ferroui::AcrylicBackgroundSourceNone)
+    let _ = ferroui::acrylicBackgroundSourceValue(value: ferroui::AcrylicBackgroundSourceDigger)
+    let _ = ferroui::acrylicBrushBackgroundSourceValue(value: ferroui::AcrylicBrushBackgroundSourceHostBackdrop)
+    let _ = ferroui::acrylicBrushBackgroundSourceValue(value: ferroui::AcrylicBrushBackgroundSourceBackdrop)
+    let _ = ferroui::alignmentXValue(value: ferroui::AlignmentXLeft)
+    let _ = ferroui::alignmentXValue(value: ferroui::AlignmentXCenter)
+    0
+}
+fn exerciseAbi_132() = {
+    let _ = ferroui::alignmentXValue(value: ferroui::AlignmentXRight)
+    let _ = ferroui::alignmentYValue(value: ferroui::AlignmentYTop)
+    let _ = ferroui::alignmentYValue(value: ferroui::AlignmentYCenter)
+    let _ = ferroui::alignmentYValue(value: ferroui::AlignmentYBottom)
+    let _ = ferroui::applicationThemeValue(value: ferroui::ApplicationThemeLight)
+    let _ = ferroui::applicationThemeValue(value: ferroui::ApplicationThemeDark)
+    let _ = ferroui::autoCompleteFilterModeValue(value: ferroui::AutoCompleteFilterModeNone)
+    let _ = ferroui::autoCompleteFilterModeValue(value: ferroui::AutoCompleteFilterModeStartsWith)
+    let _ = ferroui::autoCompleteFilterModeValue(value: ferroui::AutoCompleteFilterModeStartsWithCaseSensitive)
+    let _ = ferroui::autoCompleteFilterModeValue(value: ferroui::AutoCompleteFilterModeStartsWithOrdinal)
+    let _ = ferroui::autoCompleteFilterModeValue(value: ferroui::AutoCompleteFilterModeStartsWithOrdinalCaseSensitive)
+    let _ = ferroui::autoCompleteFilterModeValue(value: ferroui::AutoCompleteFilterModeContains)
+    let _ = ferroui::autoCompleteFilterModeValue(value: ferroui::AutoCompleteFilterModeContainsCaseSensitive)
+    let _ = ferroui::autoCompleteFilterModeValue(value: ferroui::AutoCompleteFilterModeContainsOrdinal)
+    0
+}
+fn exerciseAbi_133() = {
+    let _ = ferroui::autoCompleteFilterModeValue(value: ferroui::AutoCompleteFilterModeContainsOrdinalCaseSensitive)
+    let _ = ferroui::autoCompleteFilterModeValue(value: ferroui::AutoCompleteFilterModeEquals)
+    let _ = ferroui::autoCompleteFilterModeValue(value: ferroui::AutoCompleteFilterModeEqualsCaseSensitive)
+    let _ = ferroui::autoCompleteFilterModeValue(value: ferroui::AutoCompleteFilterModeEqualsOrdinal)
+    let _ = ferroui::autoCompleteFilterModeValue(value: ferroui::AutoCompleteFilterModeEqualsOrdinalCaseSensitive)
+    let _ = ferroui::autoCompleteFilterModeValue(value: ferroui::AutoCompleteFilterModeCustom)
+    let _ = ferroui::automationControlTypeValue(value: ferroui::AutomationControlTypeNone)
+    let _ = ferroui::automationControlTypeValue(value: ferroui::AutomationControlTypeButton)
+    let _ = ferroui::automationControlTypeValue(value: ferroui::AutomationControlTypeCalendar)
+    let _ = ferroui::automationControlTypeValue(value: ferroui::AutomationControlTypeCheckBox)
+    let _ = ferroui::automationControlTypeValue(value: ferroui::AutomationControlTypeComboBox)
+    let _ = ferroui::automationControlTypeValue(value: ferroui::AutomationControlTypeComboBoxItem)
+    let _ = ferroui::automationControlTypeValue(value: ferroui::AutomationControlTypeEdit)
+    let _ = ferroui::automationControlTypeValue(value: ferroui::AutomationControlTypeHyperlink)
+    0
+}
+fn exerciseAbi_134() = {
+    let _ = ferroui::automationControlTypeValue(value: ferroui::AutomationControlTypeImage)
+    let _ = ferroui::automationControlTypeValue(value: ferroui::AutomationControlTypeListItem)
+    let _ = ferroui::automationControlTypeValue(value: ferroui::AutomationControlTypeList)
+    let _ = ferroui::automationControlTypeValue(value: ferroui::AutomationControlTypeMenu)
+    let _ = ferroui::automationControlTypeValue(value: ferroui::AutomationControlTypeMenuBar)
+    let _ = ferroui::automationControlTypeValue(value: ferroui::AutomationControlTypeMenuItem)
+    let _ = ferroui::automationControlTypeValue(value: ferroui::AutomationControlTypeProgressBar)
+    let _ = ferroui::automationControlTypeValue(value: ferroui::AutomationControlTypeRadioButton)
+    let _ = ferroui::automationControlTypeValue(value: ferroui::AutomationControlTypeScrollBar)
+    let _ = ferroui::automationControlTypeValue(value: ferroui::AutomationControlTypeSlider)
+    let _ = ferroui::automationControlTypeValue(value: ferroui::AutomationControlTypeSpinner)
+    let _ = ferroui::automationControlTypeValue(value: ferroui::AutomationControlTypeStatusBar)
+    let _ = ferroui::automationControlTypeValue(value: ferroui::AutomationControlTypeTab)
+    let _ = ferroui::automationControlTypeValue(value: ferroui::AutomationControlTypeTabItem)
     0
 }

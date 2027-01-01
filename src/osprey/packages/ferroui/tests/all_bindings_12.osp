@@ -3,7 +3,113 @@
 
 namespace allbindings;
 
-fn exerciseObjects_4() = {
+fn exerciseObjects_28() = {
+    let _ = ferroobjects::getAllowFocusOnInteraction(object: 0)
+    let _ = ferroobjects::allowSpin(object: 0, value: false)
+    let _ = ferroobjects::getAllowSpin(object: 0)
+    let _ = ferroobjects::allowTapRangeSelection(object: 0, value: false)
+    let _ = ferroobjects::getAllowTapRangeSelection(object: 0)
+    let _ = ferroobjects::alternatingRowBackground(object: 0, value: "")
+    let _ = ferroobjects::getAlternatingRowBackground(object: 0)
+    let _ = ferroobjects::alwaysExpanded(object: 0, value: false)
+    let _ = ferroobjects::getAlwaysExpanded(object: 0)
+    let _ = ferroobjects::alwaysShowHeader(object: 0, value: false)
+    let _ = ferroobjects::getAlwaysShowHeader(object: 0)
+    let _ = ferroobjects::alwaysUseFallback(object: 0, value: false)
+    let _ = ferroobjects::getAlwaysUseFallback(object: 0)
+    let _ = ferroobjects::amplitude(object: 0, value: 0.0)
+    0
+}
+fn exerciseObjects_29() = {
+    let _ = ferroobjects::getAmplitude(object: 0)
+    let _ = ferroobjects::angle(object: 0, value: 0.0)
+    let _ = ferroobjects::getAngle(object: 0)
+    let _ = ferroobjects::angleX(object: 0, value: 0.0)
+    let _ = ferroobjects::getAngleX(object: 0)
+    let _ = ferroobjects::angleY(object: 0, value: 0.0)
+    let _ = ferroobjects::getAngleY(object: 0)
+    let _ = ferroobjects::angleZ(object: 0, value: 0.0)
+    let _ = ferroobjects::getAngleZ(object: 0)
+    let _ = ferroobjects::areHorizontalSnapPointsRegular(object: 0, value: false)
+    let _ = ferroobjects::getAreHorizontalSnapPointsRegular(object: 0)
+    let _ = ferroobjects::areStickyGroupHeadersEnabled(object: 0, value: false)
+    let _ = ferroobjects::getAreStickyGroupHeadersEnabled(object: 0)
+    let _ = ferroobjects::areVerticalSnapPointsRegular(object: 0, value: false)
+    0
+}
+fn exerciseObjects_30() = {
+    let _ = ferroobjects::getAreVerticalSnapPointsRegular(object: 0)
+    let _ = ferroobjects::asciiOnly(object: 0, value: false)
+    let _ = ferroobjects::getAsciiOnly(object: 0)
+    let _ = ferroobjects::asyncPopulator(object: 0, value: "")
+    let _ = ferroobjects::getAsyncPopulator(object: 0)
+    let _ = ferroobjects::autoRefreshDragRegions(object: 0, value: false)
+    let _ = ferroobjects::getAutoRefreshDragRegions(object: 0)
+    let _ = ferroobjects::autoReverse(object: 0, value: false)
+    let _ = ferroobjects::getAutoReverse(object: 0)
+    let _ = ferroobjects::autoScrollToSelectedItem(object: 0, value: false)
+    let _ = ferroobjects::getAutoScrollToSelectedItem(object: 0)
+    let _ = ferroobjects::autoSuggestBoxObject(object: 0, value: 0)
+    let _ = ferroobjects::automaticallyApplySafeAreaPadding(object: 0, value: false)
+    let _ = ferroobjects::getAutomaticallyApplySafeAreaPadding(object: 0)
+    0
+}
+fn exerciseObjects_31() = {
+    let _ = ferroobjects::automationPropertiesAcceleratorKey(object: 0, value: "")
+    let _ = ferroobjects::getAutomationPropertiesAcceleratorKey(object: 0)
+    let _ = ferroobjects::automationPropertiesAccessKey(object: 0, value: "")
+    let _ = ferroobjects::getAutomationPropertiesAccessKey(object: 0)
+    let _ = ferroobjects::automationPropertiesAccessibilityView(object: 0, value: ferroui::AccessibilityViewDefault)
+    let _ = ferroobjects::automationPropertiesAutomationId(object: 0, value: "")
+    let _ = ferroobjects::getAutomationPropertiesAutomationId(object: 0)
+    let _ = ferroobjects::automationPropertiesClassNameOverride(object: 0, value: "")
+    let _ = ferroobjects::getAutomationPropertiesClassNameOverride(object: 0)
+    let _ = ferroobjects::automationPropertiesControlTypeOverride(object: 0, value: ferroui::AutomationControlTypeNone)
+    let _ = ferroobjects::automationPropertiesFullDescription(object: 0, value: "")
+    let _ = ferroobjects::getAutomationPropertiesFullDescription(object: 0)
+    let _ = ferroobjects::automationPropertiesHeadingLevel(object: 0, value: 0)
+    let _ = ferroobjects::getAutomationPropertiesHeadingLevel(object: 0)
+    0
+}
+fn exerciseObjects_32() = {
+    let _ = ferroobjects::automationPropertiesHelpText(object: 0, value: "")
+    let _ = ferroobjects::getAutomationPropertiesHelpText(object: 0)
+    let _ = ferroobjects::automationPropertiesIsColumnHeader(object: 0, value: false)
+    let _ = ferroobjects::getAutomationPropertiesIsColumnHeader(object: 0)
+    let _ = ferroobjects::automationPropertiesIsControlElementOverride(object: 0, value: false)
+    let _ = ferroobjects::getAutomationPropertiesIsControlElementOverride(object: 0)
+    let _ = ferroobjects::automationPropertiesIsDialog(object: 0, value: false)
+    let _ = ferroobjects::getAutomationPropertiesIsDialog(object: 0)
+    let _ = ferroobjects::automationPropertiesIsOffscreenBehavior(object: 0, value: ferroui::IsOffscreenBehaviorDefault)
+    let _ = ferroobjects::automationPropertiesIsRequiredForForm(object: 0, value: false)
+    let _ = ferroobjects::getAutomationPropertiesIsRequiredForForm(object: 0)
+    let _ = ferroobjects::automationPropertiesIsRowHeader(object: 0, value: false)
+    let _ = ferroobjects::getAutomationPropertiesIsRowHeader(object: 0)
+    let _ = ferroobjects::automationPropertiesItemStatus(object: 0, value: "")
+    0
+}
+fn exerciseObjects_33() = {
+    let _ = ferroobjects::getAutomationPropertiesItemStatus(object: 0)
+    let _ = ferroobjects::automationPropertiesItemType(object: 0, value: "")
+    let _ = ferroobjects::getAutomationPropertiesItemType(object: 0)
+    let _ = ferroobjects::automationPropertiesLabeledByObject(object: 0, value: 0)
+    let _ = ferroobjects::automationPropertiesLandmarkType(object: 0, value: ferroui::AutomationLandmarkTypeBanner)
+    let _ = ferroobjects::automationPropertiesLiveSetting(object: 0, value: ferroui::AutomationLiveSettingOff)
+    let _ = ferroobjects::automationPropertiesLocalizedLandmarkType(object: 0, value: "")
+    let _ = ferroobjects::getAutomationPropertiesLocalizedLandmarkType(object: 0)
+    let _ = ferroobjects::automationPropertiesName(object: 0, value: "")
+    let _ = ferroobjects::getAutomationPropertiesName(object: 0)
+    let _ = ferroobjects::automationPropertiesPositionInSet(object: 0, value: 0)
+    let _ = ferroobjects::getAutomationPropertiesPositionInSet(object: 0)
+    let _ = ferroobjects::automationPropertiesSizeOfSet(object: 0, value: 0)
+    let _ = ferroobjects::getAutomationPropertiesSizeOfSet(object: 0)
+    0
+}
+fn exerciseObjects_34() = {
+    let _ = ferroobjects::backButtonVisibility(object: 0, value: false)
+    let _ = ferroobjects::getBackButtonVisibility(object: 0)
+    let _ = ferroobjects::getBackStackDepth(object: 0)
+    let _ = ferroobjects::backdropBrush(object: 0, value: "")
     let _ = ferroobjects::getBackdropBrush(object: 0)
     let _ = ferroobjects::background(object: 0, value: "")
     let _ = ferroobjects::getBackground(object: 0)
@@ -14,6 +120,9 @@ fn exerciseObjects_4() = {
     let _ = ferroobjects::getBadgeGlyph(object: 0)
     let _ = ferroobjects::badgeNumber(object: 0, value: 0)
     let _ = ferroobjects::getBadgeNumber(object: 0)
+    0
+}
+fn exerciseObjects_35() = {
     let _ = ferroobjects::badgeText(object: 0, value: "")
     let _ = ferroobjects::getBadgeText(object: 0)
     let _ = ferroobjects::barHeight(object: 0, value: 0.0)
@@ -28,6 +137,9 @@ fn exerciseObjects_4() = {
     let _ = ferroobjects::getBinding(object: 0)
     let _ = ferroobjects::blendMode(object: 0, value: ferroui::BitmapBlendingModeUnspecified)
     let _ = ferroobjects::blurRadius(object: 0, value: 0.0)
+    0
+}
+fn exerciseObjects_36() = {
     let _ = ferroobjects::getBlurRadius(object: 0)
     let _ = ferroobjects::getBoldState(object: 0)
     let _ = ferroobjects::borderBrush(object: 0, value: "")
@@ -42,6 +154,9 @@ fn exerciseObjects_4() = {
     let _ = ferroobjects::getBounces(object: 0)
     let _ = ferroobjects::bounciness(object: 0, value: 0.0)
     let _ = ferroobjects::getBounciness(object: 0)
+    0
+}
+fn exerciseObjects_37() = {
     let _ = ferroobjects::getBounds(object: 0)
     let _ = ferroobjects::boxShadow(object: 0, value: "")
     let _ = ferroobjects::getBoxShadow(object: 0)
@@ -56,6 +171,9 @@ fn exerciseObjects_4() = {
     let _ = ferroobjects::cacheLength(object: 0, value: 0.0)
     let _ = ferroobjects::getCacheLength(object: 0)
     let _ = ferroobjects::cacheModeObject(object: 0, value: 0)
+    0
+}
+fn exerciseObjects_38() = {
     let _ = ferroobjects::cacheSize(object: 0, value: 0)
     let _ = ferroobjects::getCacheSize(object: 0)
     let _ = ferroobjects::calendarIdentifier(object: 0, value: "")
@@ -70,6 +188,9 @@ fn exerciseObjects_4() = {
     let _ = ferroobjects::canDragTabs(object: 0, value: false)
     let _ = ferroobjects::getCanDragTabs(object: 0)
     let _ = ferroobjects::getCanFormat(object: 0)
+    0
+}
+fn exerciseObjects_39() = {
     let _ = ferroobjects::getCanGoBack(object: 0)
     let _ = ferroobjects::getCanGoForward(object: 0)
     let _ = ferroobjects::canHorizontallyScroll(object: 0, value: false)
@@ -84,6 +205,9 @@ fn exerciseObjects_4() = {
     let _ = ferroobjects::getCanRedo(object: 0)
     let _ = ferroobjects::canReorderItems(object: 0, value: false)
     let _ = ferroobjects::getCanReorderItems(object: 0)
+    0
+}
+fn exerciseObjects_40() = {
     let _ = ferroobjects::canReorderTabs(object: 0, value: false)
     let _ = ferroobjects::getCanReorderTabs(object: 0)
     let _ = ferroobjects::canResize(object: 0, value: false)
@@ -98,6 +222,9 @@ fn exerciseObjects_4() = {
     let _ = ferroobjects::canUserResize(object: 0, value: false)
     let _ = ferroobjects::getCanUserResize(object: 0)
     let _ = ferroobjects::canUserResizeColumns(object: 0, value: false)
+    0
+}
+fn exerciseObjects_41() = {
     let _ = ferroobjects::getCanUserResizeColumns(object: 0)
     let _ = ferroobjects::canUserSortColumns(object: 0, value: false)
     let _ = ferroobjects::getCanUserSortColumns(object: 0)
@@ -112,6 +239,9 @@ fn exerciseObjects_4() = {
     let _ = ferroobjects::canvasRight(object: 0, value: 0.0)
     let _ = ferroobjects::getCanvasRight(object: 0)
     let _ = ferroobjects::canvasTop(object: 0, value: 0.0)
+    0
+}
+fn exerciseObjects_42() = {
     let _ = ferroobjects::getCanvasTop(object: 0)
     let _ = ferroobjects::caption(object: 0, value: "")
     let _ = ferroobjects::getCaption(object: 0)
@@ -124,11 +254,11 @@ fn exerciseObjects_4() = {
     let _ = ferroobjects::cellThemeObject(object: 0, value: 0)
     let _ = ferroobjects::cellToolTipBinding(object: 0, value: "")
     let _ = ferroobjects::getCellToolTipBinding(object: 0)
-    0
-}
-fn exerciseObjects_5() = {
     let _ = ferroobjects::center(object: 0, value: "")
     let _ = ferroobjects::getCenter(object: 0)
+    0
+}
+fn exerciseObjects_43() = {
     let _ = ferroobjects::centerX(object: 0, value: 0.0)
     let _ = ferroobjects::getCenterX(object: 0)
     let _ = ferroobjects::centerY(object: 0, value: 0.0)
@@ -143,6 +273,9 @@ fn exerciseObjects_5() = {
     let _ = ferroobjects::getClearSelectionOnLostFocus(object: 0)
     let _ = ferroobjects::clickMode(object: 0, value: ferroui::ClickModeRelease)
     let _ = ferroobjects::getClientSize(object: 0)
+    0
+}
+fn exerciseObjects_44() = {
     let _ = ferroobjects::clipObject(object: 0, value: 0)
     let _ = ferroobjects::clipGeometryObject(object: 0, value: 0)
     let _ = ferroobjects::clipToBounds(object: 0, value: false)
@@ -157,6 +290,9 @@ fn exerciseObjects_5() = {
     let _ = ferroobjects::getCloseButtonCommandParameter(object: 0)
     let _ = ferroobjects::closeButtonOverlayMode(object: 0, value: ferroui::TabViewCloseButtonOverlayModeAuto)
     let _ = ferroobjects::closeButtonStyleObject(object: 0, value: 0)
+    0
+}
+fn exerciseObjects_45() = {
     let _ = ferroobjects::closeButtonText(object: 0, value: "")
     let _ = ferroobjects::getCloseButtonText(object: 0)
     let _ = ferroobjects::closedPaneHeight(object: 0, value: 0.0)
@@ -171,6 +307,9 @@ fn exerciseObjects_5() = {
     let _ = ferroobjects::columns(object: 0, value: 0)
     let _ = ferroobjects::getColumns(object: 0)
     let _ = ferroobjects::commandParameter(object: 0, value: "")
+    0
+}
+fn exerciseObjects_46() = {
     let _ = ferroobjects::commandParameterObject(object: 0, value: 0)
     let _ = ferroobjects::getCommandParameter(object: 0)
     let _ = ferroobjects::compactDrawerLength(object: 0, value: 0.0)
@@ -185,6 +324,9 @@ fn exerciseObjects_5() = {
     let _ = ferroobjects::computedVerticalScrollBarVisibility(object: 0, value: false)
     let _ = ferroobjects::getComputedVerticalScrollBarVisibility(object: 0)
     let _ = ferroobjects::computedVerticalScrollMode(object: 0, value: ferroui::ScrollingScrollModeEnabled)
+    0
+}
+fn exerciseObjects_47() = {
     let _ = ferroobjects::contactObject(object: 0, value: 0)
     let _ = ferroobjects::containerName(object: 0, value: "")
     let _ = ferroobjects::getContainerName(object: 0)
@@ -199,6 +341,9 @@ fn exerciseObjects_5() = {
     let _ = ferroobjects::getContainerAnimationEndPosition(object: 0)
     let _ = ferroobjects::containerAnimationStartPosition(object: 0, value: 0.0)
     let _ = ferroobjects::getContainerAnimationStartPosition(object: 0)
+    0
+}
+fn exerciseObjects_48() = {
     let _ = ferroobjects::containerWidth(object: 0, value: 0.0)
     let _ = ferroobjects::getContainerWidth(object: 0)
     let _ = ferroobjects::content(object: 0, value: "")
@@ -213,6 +358,9 @@ fn exerciseObjects_5() = {
     let _ = ferroobjects::culture(object: 0, value: "")
     let _ = ferroobjects::getCulture(object: 0)
     let _ = ferroobjects::currentPageObject(object: 0, value: 0)
+    0
+}
+fn exerciseObjects_49() = {
     let _ = ferroobjects::getCurrentSourcePageType(object: 0)
     let _ = ferroobjects::customDateFormatString(object: 0, value: "")
     let _ = ferroobjects::getCustomDateFormatString(object: 0)
@@ -227,6 +375,9 @@ fn exerciseObjects_5() = {
     let _ = ferroobjects::dataValidationErrorsErrorConverter(object: 0, value: "")
     let _ = ferroobjects::getDataValidationErrorsErrorConverter(object: 0)
     let _ = ferroobjects::dataValidationErrorsHasErrors(object: 0, value: false)
+    0
+}
+fn exerciseObjects_50() = {
     let _ = ferroobjects::getDataValidationErrorsHasErrors(object: 0)
     let _ = ferroobjects::date(object: 0, value: "")
     let _ = ferroobjects::getDate(object: 0)
@@ -241,15 +392,15 @@ fn exerciseObjects_5() = {
     let _ = ferroobjects::defaultLabelPosition(object: 0, value: ferroui::CommandBarDefaultLabelPositionBottom)
     let _ = ferroobjects::defaultShadowThickness(object: 0, value: "")
     let _ = ferroobjects::getDefaultShadowThickness(object: 0)
+    0
+}
+fn exerciseObjects_51() = {
     let _ = ferroobjects::defaultTabStop(object: 0, value: 0.0)
     let _ = ferroobjects::getDefaultTabStop(object: 0)
     let _ = ferroobjects::defaultTitleBarHeight(object: 0, value: 0.0)
     let _ = ferroobjects::getDefaultTitleBarHeight(object: 0)
     let _ = ferroobjects::deferThumbDrag(object: 0, value: false)
     let _ = ferroobjects::getDeferThumbDrag(object: 0)
-    0
-}
-fn exerciseObjects_6() = {
     let _ = ferroobjects::definitionBaseSharedSizeGroup(object: 0, value: "")
     let _ = ferroobjects::getDefinitionBaseSharedSizeGroup(object: 0)
     let _ = ferroobjects::delay(object: 0, value: 0)
@@ -258,6 +409,9 @@ fn exerciseObjects_6() = {
     let _ = ferroobjects::density(object: 0, value: ferroui::TableViewDensityStandard)
     let _ = ferroobjects::depth(object: 0, value: 0.0)
     let _ = ferroobjects::getDepth(object: 0)
+    0
+}
+fn exerciseObjects_52() = {
     let _ = ferroobjects::description(object: 0, value: "")
     let _ = ferroobjects::descriptionObject(object: 0, value: 0)
     let _ = ferroobjects::getDescription(object: 0)
@@ -272,6 +426,9 @@ fn exerciseObjects_6() = {
     let _ = ferroobjects::designWidth(object: 0, value: 0.0)
     let _ = ferroobjects::getDesignWidth(object: 0)
     let _ = ferroobjects::getDesiredSize(object: 0)
+    0
+}
+fn exerciseObjects_53() = {
     let _ = ferroobjects::destinationRect(object: 0, value: "")
     let _ = ferroobjects::getDestinationRect(object: 0)
     let _ = ferroobjects::direct(object: 0, value: "")
@@ -286,6 +443,9 @@ fn exerciseObjects_6() = {
     let _ = ferroobjects::getDisabledImage(object: 0)
     let _ = ferroobjects::displayDate(object: 0, value: "")
     let _ = ferroobjects::getDisplayDate(object: 0)
+    0
+}
+fn exerciseObjects_54() = {
     let _ = ferroobjects::displayDateEnd(object: 0, value: "")
     let _ = ferroobjects::getDisplayDateEnd(object: 0)
     let _ = ferroobjects::displayDateStart(object: 0, value: "")
@@ -300,75 +460,5 @@ fn exerciseObjects_6() = {
     let _ = ferroobjects::displayNameOverride(object: 0, value: "")
     let _ = ferroobjects::getDisplayNameOverride(object: 0)
     let _ = ferroobjects::dockPanelDock(object: 0, value: ferroui::DockLeft)
-    let _ = ferroobjects::double(object: 0, value: 0.0)
-    let _ = ferroobjects::getDouble(object: 0)
-    let _ = ferroobjects::dragDropAllowDrop(object: 0, value: false)
-    let _ = ferroobjects::getDragDropAllowDrop(object: 0)
-    let _ = ferroobjects::dragIncrement(object: 0, value: 0.0)
-    let _ = ferroobjects::getDragIncrement(object: 0)
-    let _ = ferroobjects::dragStartPolicy(object: 0, value: ferroui::ThumbDragStartPolicyAnyPress)
-    let _ = ferroobjects::drawer(object: 0, value: "")
-    let _ = ferroobjects::drawerObject(object: 0, value: 0)
-    let _ = ferroobjects::getDrawer(object: 0)
-    let _ = ferroobjects::drawerBackground(object: 0, value: "")
-    let _ = ferroobjects::getDrawerBackground(object: 0)
-    let _ = ferroobjects::drawerBehavior(object: 0, value: ferroui::DrawerBehaviorAuto)
-    let _ = ferroobjects::drawerBreakpointLength(object: 0, value: 0.0)
-    let _ = ferroobjects::getDrawerBreakpointLength(object: 0)
-    let _ = ferroobjects::drawerFooter(object: 0, value: "")
-    let _ = ferroobjects::drawerFooterObject(object: 0, value: 0)
-    let _ = ferroobjects::getDrawerFooter(object: 0)
-    let _ = ferroobjects::drawerFooterBackground(object: 0, value: "")
-    let _ = ferroobjects::getDrawerFooterBackground(object: 0)
-    let _ = ferroobjects::drawerFooterForeground(object: 0, value: "")
-    let _ = ferroobjects::getDrawerFooterForeground(object: 0)
-    let _ = ferroobjects::drawerHeader(object: 0, value: "")
-    let _ = ferroobjects::drawerHeaderObject(object: 0, value: 0)
-    let _ = ferroobjects::getDrawerHeader(object: 0)
-    let _ = ferroobjects::drawerHeaderBackground(object: 0, value: "")
-    let _ = ferroobjects::getDrawerHeaderBackground(object: 0)
-    let _ = ferroobjects::drawerHeaderForeground(object: 0, value: "")
-    let _ = ferroobjects::getDrawerHeaderForeground(object: 0)
-    let _ = ferroobjects::drawerIcon(object: 0, value: "")
-    let _ = ferroobjects::drawerIconObject(object: 0, value: 0)
-    let _ = ferroobjects::getDrawerIcon(object: 0)
-    let _ = ferroobjects::drawerLayoutBehavior(object: 0, value: ferroui::DrawerLayoutBehaviorOverlay)
-    let _ = ferroobjects::drawerLength(object: 0, value: 0.0)
-    let _ = ferroobjects::getDrawerLength(object: 0)
-    let _ = ferroobjects::drawerPlacement(object: 0, value: ferroui::DrawerPlacementLeft)
-    let _ = ferroobjects::drawingObject(object: 0, value: 0)
-    let _ = ferroobjects::duration(object: 0, value: "")
-    let _ = ferroobjects::getDuration(object: 0)
-    let _ = ferroobjects::dynamicOverflowOrder(object: 0, value: 0)
-    let _ = ferroobjects::getDynamicOverflowOrder(object: 0)
-    let _ = ferroobjects::easing(object: 0, value: "")
-    let _ = ferroobjects::getEasing(object: 0)
-    let _ = ferroobjects::easingFunctionObject(object: 0, value: 0)
-    let _ = ferroobjects::easingMode(object: 0, value: ferroui::EasingModeEaseOut)
-    let _ = ferroobjects::effectOf(object: 0, value: "")
-    let _ = ferroobjects::getEffectOf(object: 0)
-    let _ = ferroobjects::getEffectiveBarHeight(object: 0)
-    let _ = ferroobjects::getEllipseDiameter(object: 0)
-    let _ = ferroobjects::getEllipseOffset(object: 0)
-    let _ = ferroobjects::enableClearType(object: 0, value: false)
-    let _ = ferroobjects::getEnableClearType(object: 0)
-    let _ = ferroobjects::enableDependentAnimation(object: 0, value: false)
-    let _ = ferroobjects::getEnableDependentAnimation(object: 0)
-    let _ = ferroobjects::endPoint(object: 0, value: "")
-    let _ = ferroobjects::getEndPoint(object: 0)
-    let _ = ferroobjects::getExecutionRatio(object: 0)
-    let _ = ferroobjects::expandDirection(object: 0, value: ferroui::ExpandDirectionDown)
-    let _ = ferroobjects::expandedModeThresholdWidth(object: 0, value: 0.0)
-    let _ = ferroobjects::getExpandedModeThresholdWidth(object: 0)
-    let _ = ferroobjects::exponent(object: 0, value: 0.0)
-    let _ = ferroobjects::getExponent(object: 0)
-    let _ = ferroobjects::extendClientAreaTitleBarHeightHint(object: 0, value: 0.0)
-    let _ = ferroobjects::getExtendClientAreaTitleBarHeightHint(object: 0)
-    let _ = ferroobjects::extendClientAreaToDecorationsHint(object: 0, value: false)
-    let _ = ferroobjects::getExtendClientAreaToDecorationsHint(object: 0)
-    let _ = ferroobjects::extent(object: 0, value: "")
-    let _ = ferroobjects::getExtent(object: 0)
-    let _ = ferroobjects::fallbackColor(object: 0, value: "")
-    let _ = ferroobjects::getFallbackColor(object: 0)
     0
 }
