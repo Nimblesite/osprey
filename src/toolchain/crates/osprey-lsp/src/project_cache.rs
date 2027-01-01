@@ -122,14 +122,10 @@ impl Checked {
             .functions
             .clone()
             .unwrap_or_else(|| declared_functions(&project.program));
-        let reused = project
-            .documentation_bindings
-            .is_empty()
-            .then_some(self.program.as_ref())
-            .flatten()
-            .and_then(osprey_types::CheckedProgram::source_types_arc);
-        let types = reused
-            .unwrap_or_else(|| Arc::new(osprey_types::infer_program(&project.source_program())));
+        let types = match &self.program {
+            Some(checked) if project.documentation_bindings.is_empty() => checked.editor_types(),
+            _ => Arc::new(osprey_types::infer_program(&project.source_program())),
+        };
         (types, functions)
     }
 }

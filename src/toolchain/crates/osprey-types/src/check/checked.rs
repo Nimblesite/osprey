@@ -49,6 +49,13 @@ impl CheckedProgram {
             .clone()
     }
 
+    /// The source's types for an editor: solved, or the best inference can say.
+    #[must_use]
+    pub fn editor_types(&self) -> Arc<crate::info::ProgramTypes> {
+        self.source_types_arc()
+            .unwrap_or_else(|| Arc::new(super::infer_program(&self.source)))
+    }
+
     /// Release backend-only artifacts (`lowered` AST, float fingerprint, host
     /// exports, and staged backend types) for callers like the language server
     /// that only keep a checked program for diagnostics and editor queries
