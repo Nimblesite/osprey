@@ -2,7 +2,7 @@
 layout: page.njk
 wide: true
 title: Benchmarks
-description: Time and peak memory for Osprey, Rust, C, C#, Dart, TypeScript on Node.js, Codon, OCaml and Haskell on small programs, with every recorded run and its CPU, OS, versions and Osprey commit.
+description: Time and peak memory for Osprey, Rust, C, C#, Dart, TypeScript on Node.js, Codon, Blood, Rattle, OCaml and Haskell on small programs, with every recorded run and its CPU, OS, versions and Osprey commit.
 date: "git Last Modified"
 tags: ["benchmarks", "performance"]
 author: "Christian Findlay"

@@ -37,7 +37,7 @@ fastapi-benchreport:
 	cd $(ROOT) && $(BIN) src/osprey/packages/fastapi/bench --run
 
 ## bench: Build, then run the cross-language performance benchmark suite
-##        (Osprey vs Rust/C/C#/Dart/Codon/OCaml/Haskell — CPU via hyperfine, peak memory via
+##        (Osprey vs Rust/C/C#/Dart/Codon/Blood/Rattle/OCaml/Haskell — CPU via hyperfine, peak memory via
 ##        /usr/bin/time). Absent toolchains are skipped. Informational only:
 ##        NOT part of `make ci`/`make test` (perf is noisy on shared runners).
 ##        Pass a name filter via BENCH_FILTER=<substr>, or time only some columns with

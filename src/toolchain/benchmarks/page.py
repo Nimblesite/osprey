@@ -6,7 +6,7 @@ import html
 import math
 from typing import Callable, Optional
 
-from runs import LABEL, Cell, Data, family, present_langs, tools_of
+from runs import LABEL, ORDER, Cell, Data, family, present_langs, tools_of, waiting_langs
 
 SOURCE = "https://github.com/Nimblesite/osprey/tree/main/src/toolchain/benchmarks"
 
@@ -126,7 +126,7 @@ def _summary_row(data: Data, cases: list[str], columns: list[str], lang: str, ru
     shared = [n for n in cases if all(l in vals(data[n], "mean") for l in [*columns, lang])]
     means = [geomean(ratios(data, shared, o, lang, "mean")) for o in columns]
     return (f'<tr><td>{LABEL[lang]}{version_line(lang, run)}</td>'
-            + "".join(f'<td class="num col-osprey">{m:.2f}×</td>' for m in means)
+            + "".join(f'<td class="num col-osprey">{f"{m:.2f}×" if shared else "—"}</td>' for m in means)
             + f'<td class="num">{len(shared)}</td></tr>')
 
 
@@ -137,6 +137,8 @@ def version_line(lang: str, run: dict) -> str:
 def version_of(lang: str, tools: dict[str, str]) -> str:
     """The version behind a column, e.g. `GCC 13.3.0`, or `d1e52afa` for Osprey."""
     name = tools_of(lang)[0]
+    if name not in tools:
+        return "not measured yet"
     return tools[name] if name in (LABEL[lang].split(" ")[0], "C compiler") else f"{name} {tools[name]}"
 
 
@@ -178,11 +180,17 @@ def figures(title: str, key: str, fmt: Callable[[float], str], data: Data, langs
     return value_table(data, beside_arc, cases, key, fmt, caption(title, run, *extra), run)
 
 
-def panels(run: dict) -> dict[str, str]:
+def with_waiting(langs: list[str], waiting: list[str]) -> list[str]:
+    """`langs` in page order, with the unmeasured languages too where the run compares languages."""
+    return [l for l in ORDER if l in langs or l in waiting] if len({family(l) for l in langs}) > 1 else langs
+
+
+def panels(run: dict, waiting: list[str]) -> dict[str, str]:
     """One run's share of each tab."""
     data = run["cases"]
     langs = present_langs(data)
     native, wasm = [l for l in langs if not l.endswith("wasm")], [l for l in langs if l.endswith("wasm")]
+    native = with_waiting(native, waiting)
     web = caption("This run has no WebAssembly figures.", run)
     if wasm:
         ratio = compare(data, wasm, run) + "\n" if len(wasm) > 1 else ""
@@ -200,7 +208,8 @@ TABS = {"compare": "Compare", "time": "Time", "memory": "Memory", "wasm": "WebAs
 def page_fragment(runs: dict[str, dict]) -> str:
     """The run menu, the tabs, and in each tab every run's tables with all but one run hidden."""
     shown = first_shown(runs)
-    parts = {name: panels(run) for name, run in runs.items()}
+    waiting = waiting_langs(runs)
+    parts = {name: panels(run, waiting) for name, run in runs.items()}
     body = "".join(
         f'<div id="panel-{tab}" role="tabpanel" aria-labelledby="tab-{tab}"{" hidden" if i else ""}>\n'
         + "\n".join(for_run(name, shown, parts[name][tab]) for name in runs) + "\n</div>\n"
@@ -272,7 +281,8 @@ def method(runs: dict[str, dict], shown: str) -> str:
         "Memory is the highest of three runs.",
         "★ marks a program where Osprey is fastest or lightest. Bold marks another language. — means this run has no "
         "figure: the language has no such program, it was not measured, or Osprey's ownership check refused it.",
-        "Osprey checks integer overflow. Rust, C and Codon do not here; Rust (checked) does.",
+        "Osprey, Blood and Rattle check integer overflow. Rust, C and Codon do not here; Rust (checked) does.",
+        "Blood is an early pre-alpha. Rattle is a research preview: it compiles the Rust programs here, without checking any proofs.",
         "C is compiled by GCC or Clang as its column says. Osprey uses Clang, and Rust its own LLVM.",
         "TypeScript times include starting Node.js. WebAssembly times include starting Wasmtime.",
         "Osprey's lists and maps are persistent. C and Rust use arrays and mutable hash tables for the same programs.",

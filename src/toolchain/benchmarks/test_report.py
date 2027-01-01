@@ -95,7 +95,7 @@ class HeadlineTests(unittest.TestCase):
         page = page_fragment({"r1": self.one_run()})
         time, wasm = self.part(page, "time", "r1"), self.part(page, "wasm", "r1")
         heads = re.findall(r"<th[^>]*>([^<]+)", time.split("</thead>")[0])
-        self.assertEqual(heads, ["Program", "Osprey (ARC)", "Rust", "Osprey (GC)"])
+        self.assertEqual(heads, ["Program", "Osprey (ARC)", "Rust", "Blood", "Rattle", "Osprey (GC)"])
         self.assertNotIn("Osprey (wasm)<", time)
         self.assertIn("★", wasm.split("<td>wasm_only</td>")[1].split("</tr>")[0], "ranked against WebAssembly alone")
         self.assertIn('class="num best"', time.split("<td>wasm_only</td>")[1].split("</tr>")[0])
@@ -126,6 +126,25 @@ class HeadlineTests(unittest.TestCase):
         self.assertIn("0123abc (not in the public repository)", self.part(page, "time", "newer"))
         self.assertIn("no WebAssembly figures", self.part(page, "wasm", "codon"))
         self.assertIn('<p data-run="codon" hidden>In this run, each program ran at least 10 times on the clock. load average 15 to 22', page)
+
+    def test_a_language_no_run_measured_has_an_empty_column_until_one_does(self) -> None:
+        run = self.one_run()
+        page = page_fragment({"r1": run})
+        for label in ("Blood", "Rattle"):
+            self.assertEqual(page.count(f'<th class="num">{label}<span class="sd">not measured yet</span></th>'), 2, "time, memory")
+            self.assertRegex(page, f'<td>{label}<span class="sd">not measured yet</span></td>(<td class="num col-osprey">—</td>)+<td class="num">0</td>')
+        self.assertNotIn("nan", page)
+        stars = page.count("★")
+        page = page_fragment({"r1": self.measured(self.measured(run, "blood", "Blood"), "rattle", "Rattle")})
+        self.assertEqual(page.count("★"), stars, "an empty column takes no star away")
+        self.assertNotIn("not measured yet", page)
+        self.assertIn('>Blood<span class="sd">9.9.9</span></th>', page)
+
+    @staticmethod
+    def measured(run: dict, lang: str, tool: str) -> dict:
+        """`run` with a slow figure for `lang` in every program."""
+        slow = {"status": "ok", "rss": 10 ** 9, "mean": 999.0, "run": "slow"}
+        return {**run, "tools": {**run["tools"], tool: "9.9.9"}, "cases": {n: {**c, lang: slow} for n, c in run["cases"].items()}}
 
     def test_a_run_that_cannot_be_labelled_stays_off_the_page(self) -> None:
         self.assertEqual(unlabelled(self.one_run()), "")

@@ -1,0 +1,21 @@
+// Build 4000-element lists and traverse each twice.
+namespace bench
+
+fn total(seed: i64) -> i64 {
+    let acc: i64 = 0
+    for t in 0i64..8 {
+        let s = seed + t * 131
+        let xs: Vec<i64> = []
+        for i in 0i64..4000 { xs.push(hash_at(s, i) % 1000) }
+        let sum: i64 = 0
+        for x in xs { sum += x }
+        let below: i64 = 0
+        for x in xs { if x < 500 { below += 1 } }
+        acc = (acc + sum + below) % BIG_MOD
+    }
+    acc
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Random } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("${total(read_seed())}\n")?
+}

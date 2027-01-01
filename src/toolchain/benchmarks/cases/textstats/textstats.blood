@@ -1,0 +1,19 @@
+// Score 200000 words by length, contents and prefix.
+namespace bench
+
+const VOCAB: [str; 8] = ["the", "quick", "brown", "fox", "jumps", "over", "lazy", "dog"]
+
+fn total(seed: i64) -> i64 {
+    let acc: i64 = 0
+    for i in 0i64..200000 {
+        let w = VOCAB[(hash_at(seed, i) % 8).to_u64()]
+        acc += w.len().to_i64()
+        if w.contains("o") { acc += 7 }
+        if w.starts_with("t") { acc += 3 }
+    }
+    acc
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Random } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("${total(read_seed())}\n")?
+}

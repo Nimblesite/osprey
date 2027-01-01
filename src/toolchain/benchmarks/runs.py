@@ -12,20 +12,21 @@ Cell = dict[str, object]
 Data = dict[str, dict[str, Cell]]
 
 ORDER: list[str] = ["osprey-arc", "osprey-gc", "osprey-ownership", "rust", "rust-checked", "c", "csharp",
-                    "dart", "typescript", "codon", "ocaml", "haskell", "osprey-wasm", "rust-wasm", "c-wasm"]
+                    "dart", "typescript", "codon", "blood", "rattle", "ocaml", "haskell", "osprey-wasm", "rust-wasm", "c-wasm"]
 LABEL: dict[str, str] = {"osprey-arc": "Osprey (ARC)",
                          "osprey-gc": "Osprey (GC)",
                          "osprey-ownership": "Osprey (ownership)",
                          "rust": "Rust", "rust-checked": "Rust (checked)", "c": "C",
                          "csharp": "C# (AOT)", "dart": "Dart (AOT)", "typescript": "TypeScript",
-                         "codon": "Codon",
+                         "codon": "Codon", "blood": "Blood", "rattle": "Rattle",
                          "ocaml": "OCaml", "haskell": "Haskell",
                          "osprey-wasm": "Osprey (wasm)", "rust-wasm": "Rust (wasm)",
                          "c-wasm": "C (wasm)"}
 # The tool whose version heads a language's column, then any other tool that built it.
 TOOLS: dict[str, tuple[str, ...]] = {
     "osprey": ("Osprey", "Clang"), "rust": ("Rust",), "c": ("C compiler",), "c-wasm": ("Clang",), "csharp": (".NET",),
-    "dart": ("Dart",), "typescript": ("Node.js",), "codon": ("Codon",), "ocaml": ("OCaml",), "haskell": ("GHC",)}
+    "dart": ("Dart",), "typescript": ("Node.js",), "codon": ("Codon",),
+    "blood": ("Blood",), "rattle": ("Rattle",), "ocaml": ("OCaml",), "haskell": ("GHC",)}
 
 
 def family(lang: str) -> str:
@@ -39,6 +40,12 @@ def tools_of(lang: str) -> tuple[str, ...]:
 def present_langs(data: Data) -> list[str]:
     seen = {lang for case in data.values() for lang, c in case.items() if c.get("status") == "ok"}
     return [l for l in ORDER if l in seen]
+
+
+def waiting_langs(runs: dict[str, dict]) -> list[str]:
+    """Languages with programs here that no run has measured yet. Each gets an empty column until one does."""
+    measured = {lang for run in runs.values() for lang in present_langs(run["cases"])}
+    return [l for l in ("blood", "rattle") if l not in measured]
 
 
 def unlabelled(run: dict) -> str:

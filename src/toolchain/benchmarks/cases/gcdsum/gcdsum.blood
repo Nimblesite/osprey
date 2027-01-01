@@ -1,0 +1,21 @@
+// Sum of gcd(i, K): Euclidean recursion, modulo heavy.
+namespace bench
+
+fn gcd(a: i64, b: i64) -> i64 {
+    match b {
+        0 => a,
+        _ => gcd(b, a % b),
+    }
+}
+
+fn total() -> i64 {
+    let acc: i64 = 0
+    for i in 1i64..2000000 {
+        acc += gcd(i, 1234567)
+    }
+    acc
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("${total()}\n")?
+}

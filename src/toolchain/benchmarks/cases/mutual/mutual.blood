@@ -1,0 +1,22 @@
+// Mutual recursion: is_even and is_odd across a range.
+namespace bench
+
+fn is_even(n: i64) -> bool {
+    if n == 0 { true } else { is_odd(n - 1) }
+}
+
+fn is_odd(n: i64) -> bool {
+    if n == 0 { false } else { is_even(n - 1) }
+}
+
+fn total() -> i64 {
+    let acc: i64 = 0
+    for i in 1i64..130000 {
+        if is_even(i % 1000) { acc += 1 }
+    }
+    acc
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("${total()}\n")?
+}

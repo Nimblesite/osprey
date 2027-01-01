@@ -1,0 +1,18 @@
+// Decimal digit sums over 1..2000000: / and % in recursion.
+namespace bench
+
+fn digsum(n: i64) -> i64 {
+    if n < 10 { n } else { n % 10 + digsum(n / 10) }
+}
+
+fn total() -> i64 {
+    let acc: i64 = 0
+    for i in 1i64..2000001 {
+        acc += digsum(i)
+    }
+    acc
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("${total()}\n")?
+}

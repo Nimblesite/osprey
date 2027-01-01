@@ -1,7 +1,7 @@
 # Osprey benchmarks
 
 A cross-language performance harness that measures where Osprey sits relative to
-**Rust, C, C#, Dart, TypeScript, Codon, OCaml, and Haskell** on classic compute benchmarks — both **elapsed time**
+**Rust, C, C#, Dart, TypeScript, Codon, [Blood](https://blood-lang.org), [Rattle](https://rattle-lang.org), OCaml, and Haskell** on classic compute benchmarks — both **elapsed time**
 and **peak memory**.
 
 Every benchmark uses the same workload and expected result across languages. Programs are compiled, checked for correct output, then timed; collection implementations and iteration mechanisms differ. **All source is in this
@@ -9,7 +9,7 @@ folder** under `cases/<name>/` so you can read and compare every line:
 
 ```
 src/toolchain/benchmarks/cases/<name>/
-  <name>.osp   <name>.rs   <name>.c   <name>.ts   <name>.codon   <name>.ml   <name>.hs   expected.txt   bench.json
+  <name>.osp   <name>.rs   <name>.c   <name>.ts   <name>.codon   <name>.blood   <name>.ml   <name>.hs   expected.txt   bench.json
   osprey.toml          # only Osprey cases that share the module below
 ```
 
@@ -39,12 +39,13 @@ make -C src/toolchain/benchmarks bench-one-machine           # every language in
 BENCH_FILTER=fib make -C src/toolchain/benchmarks bench      # only cases whose name contains "fib"
 zsh src/toolchain/benchmarks/run.sh            # run directly (assumes `make build` already ran)
 zsh src/toolchain/benchmarks/run.sh primes     # direct, single case
+BENCH_CHECK=1 zsh src/toolchain/benchmarks/run.sh      # build every program and check its answer, time nothing
 BENCH_LANGS=codon zsh src/toolchain/benchmarks/run.sh  # only the named columns; the others keep their records
 ```
 
 `make -C src/toolchain/benchmarks bench-osprey` is the fast loop for a compiler or runtime change: it
 compiles and times only `osprey-arc`, `osprey-gc`, `osprey-ownership` and `osprey-wasm`,
-never Rust/C/C#/Dart/TypeScript/Codon/OCaml/Haskell. It stages into a temp directory and merges
+never Rust/C/C#/Dart/TypeScript/Codon/Blood/Rattle/OCaml/Haskell. It stages into a temp directory and merges
 only the `(case, language)` cells it actually measured, so every other
 language's tracked record survives byte-for-byte — and if any case fails to
 build, mismatches its oracle or fails timing, nothing is published at all. It needs one prior
@@ -159,7 +160,7 @@ The two sorts build every partition and merged run as a new persistent list, so 
    languages → statistical mean ± stddev.
 4. **Memory.** `/usr/bin/time` peak resident set size, max over a few runs
    (`-l` on macOS, `-v` on Linux).
-5. **Missing toolchains are skipped,** not fatal.
+5. **Missing toolchains are skipped,** not fatal, unless `BENCH_STRICT=1`.
 6. **Regression verdicts need a quiet machine ([BENCH-QUIET]).** Timing on a
    loaded machine is noise, not evidence. A claim that one Osprey build is
    slower than another needs all four: a load average under 2 with no builds,
@@ -169,6 +170,12 @@ The two sorts build every partition and merged run as a new persistent list, so 
    alternate the two builds; and byte-identical output from both. Compare
    Osprey builds only (the last release against the branch): never rebuild
    or rerun the other languages for a verdict.
+7. **Every release measures itself ([BENCH-RELEASE]).**
+   [`benchmarks.yml`](../../../.github/workflows/benchmarks.yml) times every column on one x86-64 GitHub machine that
+   does nothing else, with the compiler that was just released. The run becomes a file of the GitHub Release,
+   `benchmarks-<date>-<cpu>.json`, and the website's build adds every such file to the menu of runs. GitHub picks the
+   machine, so its CPU can be Intel or AMD: the run names it. A pull request that touches the benchmarks builds the
+   other languages' programs and checks their answers, untimed.
 
 Compile commands (source of truth: [`run.sh`](run.sh)):
 
@@ -181,6 +188,8 @@ Compile commands (source of truth: [`run.sh`](run.sh)):
 | Rust (checked) | `rustc -C opt-level=3 -C overflow-checks=on -o <bin> <f>.rs` — the same source with Rust's integer overflow checks on. Osprey checks every integer operation ([spec 0037](../../../docs/specs/language/0037-ArithmeticEffects.md)), so this column is the like-for-like baseline; `Rust` and `C` run unchecked arithmetic |
 | C       | `cc -O2 -o <bin> <f>.c -lm` |
 | Codon   | `codon build -release -exe -o <bin> <f>.codon` — the program written as Python-flavor Osprey would write it. `int` is 64-bit and wraps, unchecked, as in `Rust` and `C` |
+| Blood   | `blood build --release -o <bin>` in a package made of `<f>.blood`, `shared/seed.blood` and `shared/package.blood`. Integer overflow is checked. Blood is an early pre-alpha |
+| Rattle  | `build.sh <f>.rt <bin> -O3`, where `<f>.rt` is `<f>.rs` with `#![dialect(Rust)]` above it and its shared files written in: the same Rust program, compiled by Rattle. Overflow is checked and no proofs are. Rattle is a research preview for x86-64 Linux with AVX2 |
 | OCaml   | `ocamlopt -O3 -unsafe -o <bin> <f>.ml` |
 | Haskell | `ghc -O2 -fno-full-laziness -o <bin> <f>.hs` |
 | Osprey (wasm) | `osprey <f>.osp --target=wasm32 --compile -o <f>.wasm` → `wasmtime run` |
@@ -280,7 +289,7 @@ and the new cryptographically-secure `random`/`randomBelow` builtins
 1. `mkdir src/toolchain/benchmarks/cases/<name>/`.
 2. Write `<name>.osp`, verify: `osprey <name>.osp --run`.
 3. Add `expected.txt` (exact stdout) and `bench.json` (`{"name","description"}`).
-4. Add `<name>.rs`, `<name>.c`, `<name>.codon`, `<name>.ml`, `<name>.hs` — identical algorithm
+4. Add `<name>.rs`, `<name>.c`, `<name>.codon`, `<name>.blood`, `<name>.ml`, `<name>.hs` — identical algorithm
    and parameters, each printing only the integer result.
 5. `BENCH_FILTER=<name> make -C src/toolchain/benchmarks bench` and confirm every language reports `ok`.
 

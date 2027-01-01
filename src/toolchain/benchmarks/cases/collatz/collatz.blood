@@ -1,0 +1,24 @@
+// Collatz stopping times over 1..100000: integer division in deep recursion.
+namespace bench
+
+fn collatz(n: i64) -> i64 {
+    if n == 1 {
+        0
+    } else if n % 2 == 0 {
+        1 + collatz(n / 2)
+    } else {
+        1 + collatz(3 * n + 1)
+    }
+}
+
+fn total() -> i64 {
+    let acc: i64 = 0
+    for i in 1i64..100001 {
+        acc += collatz(i)
+    }
+    acc
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("${total()}\n")?
+}

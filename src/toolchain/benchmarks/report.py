@@ -115,6 +115,8 @@ TOOL_COMMANDS: dict[str, list[str]] = {
     "Dart": ["dart", "--version"],
     "Node.js": ["node", "--version"],
     "Codon": ["codon", "--version"],
+    "Blood": ["blood", "-V"],
+    "Rattle": [str(Path(os.environ.get("RATTLE_HOME", "/opt/rattle")) / "cargo-rattle"), "--version"],
     "OCaml": ["ocamlopt", "-version"],
     "GHC": ["ghc", "--numeric-version"],
     "Wasmtime": ["wasmtime", "--version"],
@@ -131,9 +133,9 @@ def output(command: list[str]) -> str:
 
 
 def first_line(command: list[str]) -> str:
-    """The version number in a command's first line, or that whole line."""
+    """The version number in a command's first line, with its pre-release name, or that whole line."""
     line = output(command)
-    version = re.search(r"\d+(?:\.\d+)+", line)
+    version = re.search(r"\d+(?:\.\d+)+(?:-(?:alpha|beta|preview|rc)[.\d]*)?", line)
     return version.group(0) if version else line
 
 

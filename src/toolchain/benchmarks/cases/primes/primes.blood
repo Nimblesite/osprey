@@ -1,0 +1,28 @@
+// Count primes below a limit by trial division: integer % in a hot loop.
+namespace bench
+
+fn has_factor(n: i64, d: i64) -> bool {
+    if d * d > n {
+        false
+    } else if n % d == 0 {
+        true
+    } else {
+        has_factor(n, d + 1)
+    }
+}
+
+fn is_prime(n: i64) -> bool {
+    if n < 2 { false } else { !has_factor(n, 2) }
+}
+
+fn total() -> i64 {
+    let acc: i64 = 0
+    for i in 2i64..200000 {
+        if is_prime(i) { acc += 1 }
+    }
+    acc
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("${total()}\n")?
+}

@@ -1,0 +1,39 @@
+// Build and evaluate expression trees: algebraic data types and recursion.
+namespace bench
+
+enum Expr {
+    Lit(i64),
+    Add { left: Box<Expr>, right: Box<Expr> },
+    Mul { left: Box<Expr>, right: Box<Expr> },
+}
+
+fn build(s: i64, idx: i64, depth: i64) -> Expr {
+    if depth == 0 {
+        Expr.Lit(hash_at(s, idx) % 1000)
+    } else {
+        let op = hash_at(s, idx) % 2
+        let left = Box.new(build(s, idx * 2 + 1, depth - 1))
+        let right = Box.new(build(s, idx * 2 + 2, depth - 1))
+        if op == 0 { Expr.Add { left, right } } else { Expr.Mul { left, right } }
+    }
+}
+
+fn eval(e: Expr) -> i64 {
+    match e {
+        .Lit(v) => v,
+        .Add { left, right } => (eval(left.view()) + eval(right.view())) % BIG_MOD,
+        .Mul { left, right } => eval(left.view()) * eval(right.view()) % BIG_MOD,
+    }
+}
+
+fn total(seed: i64) -> i64 {
+    let acc: i64 = 0
+    for t in 0i64..10 {
+        acc = (acc + eval(build(seed + t * 7, 1, 14))) % BIG_MOD
+    }
+    acc
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Random } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("${total(read_seed())}\n")?
+}
