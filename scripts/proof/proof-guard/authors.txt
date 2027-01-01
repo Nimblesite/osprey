@@ -22,7 +22,7 @@ scripts/proof/list-fusion-ir-lean.sh | unknown before 2026-12-28T23:21:45Z, 3fde
 scripts/proof/list-rules-ir-lean.sh | unknown before 2026-12-28T23:21:45Z, 3fde1125-ccf7-4491-9509-0f0a5e713443
 scripts/proof/loop-records-ir-lean.sh | unknown before 2026-12-28T23:21:45Z, 3fde1125-ccf7-4491-9509-0f0a5e713443
 scripts/proof/operators-ir-lean.sh | unknown before 2026-12-28T23:21:45Z, 3fde1125-ccf7-4491-9509-0f0a5e713443
-scripts/proof/ownership-runtime-ir-lean.sh | session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJ1N6UuVbAgU6GsKEz, unknown before 2026-12-28T23:21:45Z, 3fde1125-ccf7-4491-9509-0f0a5e713443
+scripts/proof/ownership-runtime-ir-lean.sh | session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJ1N6UuVbAgU6GsKEz, unknown before 2026-12-28T23:21:45Z, 3fde1125-ccf7-4491-9509-0f0a5e713443, 1338b982-906c-45f1-bcc2-f9f2c07f9a47
 scripts/proof/process-rules-ir-lean.sh | unknown before 2026-12-28T23:21:45Z, 3fde1125-ccf7-4491-9509-0f0a5e713443
 scripts/proof/safety-ir-lean.sh | unknown before 2026-12-28T23:21:45Z, 3fde1125-ccf7-4491-9509-0f0a5e713443
 scripts/proof/short-circuit-ir-lean.sh | unknown before 2026-12-28T23:21:45Z, 3fde1125-ccf7-4491-9509-0f0a5e713443

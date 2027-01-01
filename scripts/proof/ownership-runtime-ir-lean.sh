@@ -22,6 +22,7 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 out="$root/target/proof/$gate"
 tools="$root/src/toolchain/benchmarks/proof/tools"
 source "$root/scripts/proof/replay.sh"
+take_part "${OWNERSHIP_RUNTIME_PART:-all}"
 source "$root/scripts/proof/ir-import.sh"
 source "$root/scripts/proof/runtime-ir.sh"
 cc=${2:-${OSPREY_PROOF_CLANG:-cc}}
@@ -58,7 +59,12 @@ prove_shipped() {
 
 translate "$out/emitted.ll" "$out/emitted"
 grep -m1 "Translated ${#shipped[@]} of ${#shipped[@]}" "$out/emitted/$emitted.lean"
-prove_shipped "$out/emitted"
-claims_hold "$breaks"
-replay_claims
+if [[ $part != mutants ]]; then
+  prove_shipped "$out/emitted"
+  claims_hold "$breaks"
+  replay_claims
+else
+  answers "$out/emitted" "$breaks"
+fi
+[[ $part != proofs ]] || exit 0
 refuse_breaks "$breaks" "$object" "${shipped[@]}"

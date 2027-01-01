@@ -1045,6 +1045,8 @@ jobs:
             gates: _test_gate_ir-lean
           - part: emitted IR (ownership runtime)
             gates: _test_gate_ownership-runtime-ir-lean
+          - part: emitted IR (broken versions of ownership runtime)
+            gates: _test_mutants_ownership-runtime-ir-lean
           - part: emitted IR (ARC codegen, broken versions of ownership)
             gates: _test_gate_arc-codegen-ir-lean _test_mutants_ir-lean
           - part: emitted IR (bounds), effect functions
