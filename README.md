@@ -4,6 +4,8 @@
 
 # Osprey
 
+**Osprey is a safe, elegant and fast programming language for apps, servers and GPU code.** Write the logic once: [algebraic effects](#algebraic-effects-write-the-logic-once) let you swap what it runs on, SwiftUI or WinUI, CPU or GPU, and the compiler checks every side effect. It already runs a [full DAW](https://perceptionsynth.studio/), phone apps, web servers and GPT-2.
+
 <table align="center">
   <thead>
     <tr><th colspan="3">The Osprey repositories</th></tr>
@@ -23,10 +25,6 @@
   </tfoot>
 </table>
 
-Osprey is uncompromising: **safe, elegant and fast**. It already runs a [full DAW](https://perceptionsynth.studio/), iPhone and Android apps, web servers, its own package registry, and GPT-2 on the GPU.
-
-Typed [algebraic effects](#algebraic-effects-write-the-logic-once) let you write the logic once. The compiler checks every side effect, and you plug in what it runs on: SwiftUI or WinUI, CPU or GPU, the real disk or a test.
-
 ## Native apps, written in Osprey
 
 <p align="center">
@@ -35,13 +33,20 @@ Typed [algebraic effects](#algebraic-effects-write-the-logic-once) let you write
 
 Perception is a full DAW: timeline, piano roll, mixer and modular synthesis, all written in Osprey.
 
-<p align="center">
-  <img src="src/toolchain/website/src/assets/images/blog/osprey-native-gpui.webp" height="270" alt="Flock on macOS: a herding game with 1,000 animals on screen and a pen to drive them into">
-  <img src="src/toolchain/website/src/assets/images/blog/casting-player-windows-searched.webp" height="270" alt="Casting on Windows: an audio player with a Chromecast selected">
-  <img src="src/toolchain/website/src/assets/images/mobile/issue-inbox-ios.webp" height="270" alt="Issue Inbox on iPhone: a searchable list of a repository's open GitHub issues">
-</p>
+<table align="center">
+  <tr>
+    <td align="center"><img src="https://media.githubusercontent.com/media/Nimblesite/osprey-native/main/src/osprey/examples/agent/screenshot.png" height="250" alt="Osprey Agent on macOS: a finished coding task with a table of the files it changed, the new code and its token usage"></td>
+    <td align="center"><img src="src/toolchain/website/src/assets/images/blog/casting-player-windows-searched.webp" height="250" alt="Casting on Windows: an audio player with a Chromecast selected"></td>
+    <td align="center"><img src="src/toolchain/website/src/assets/images/mobile/issue-inbox-ios.webp" height="250" alt="Issue Inbox on iPhone: a searchable list of a repository's open GitHub issues"></td>
+  </tr>
+  <tr>
+    <td align="center"><b><a href="https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/agent">Osprey Agent</a></b><br>macOS</td>
+    <td align="center"><b><a href="https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/casting">Casting</a></b><br>Windows</td>
+    <td align="center"><b><a href="https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/mobile">Issue Inbox</a></b><br>iPhone</td>
+  </tr>
+</table>
 
-More apps built with [Osprey Native](https://ospreynative.dev/): [Flock](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/flock) (macOS), [Casting](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/casting) (Windows) and [Issue Inbox](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/mobile) (iPhone). [See the examples](https://www.ospreylang.dev/docs/examples/).
+These three are built with [Osprey Native](https://ospreynative.dev/). [See the examples](https://www.ospreylang.dev/docs/examples/).
 
 ## Get started: install Osprey and run the examples
 
@@ -103,7 +108,7 @@ Complete programs to read and run, in **[osprey-examples](https://github.com/Nim
 
 ## Algebraic effects: write the logic once
 
-Osprey has typed algebraic effects. Think of dependency injection that the compiler checks: `perform` asks for a file write, and `handle` decides what does the writing.
+Osprey has algebraic effects. Think of dependency injection that the compiler checks: `perform` asks for a file write, and `handle` decides what does the writing. A handler can also stop the work or resume it.
 
 ```osprey
 effect Files { write: fn(string, string) -> Result<int, string> }

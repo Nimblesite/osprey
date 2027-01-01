@@ -1,7 +1,7 @@
 {
   "title": "Osprey Programming Language",
   "name": "Osprey",
-  "description": "Osprey is a functional language with typed algebraic effects and reusable handlers. Choose application behavior at the boundary; compile for native, WebAssembly, iOS and Android.",
+  "description": "Osprey is a functional language with algebraic effects and reusable handlers. Choose application behavior at the boundary; compile for native, WebAssembly, iOS and Android.",
   "url": "https://www.ospreylang.dev",
   "author": "Christian Findlay",
   "stylesheet": "/assets/css/styles.css",

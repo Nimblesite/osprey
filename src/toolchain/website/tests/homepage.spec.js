@@ -86,7 +86,8 @@ test.describe("homepage flight and source examples", () => {
   test("the README's effects example runs, and is rejected without its real disk", async ({}, testInfo) => {
     const readme = await readFile(path.resolve("../../../README.md"), "utf8");
     const source = readme.match(/```osprey\n([\s\S]*?)\n```/)[1];
-    expect(readme).toContain("typed algebraic effects");
+    expect(readme).toContain("Osprey has algebraic effects.");
+    expect(readme).not.toMatch(/typed (algebraic )?effects/i);
     expect(await executeExample(source, testInfo.outputPath("readme.osp"))).toBe("saved\nok 1 - a full disk is reported\n1..1\n# tests=1 passed=1 failed=0 skipped=0\n");
     const unhandled = source.replace(/^ *handle Files \{ write path .*\n/m, "");
     expect(unhandled).not.toBe(source);

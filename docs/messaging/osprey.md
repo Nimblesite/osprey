@@ -4,13 +4,9 @@ This brief governs every word about Osprey: the homepage, README, videos, docs, 
 
 ## The answer
 
-> **Osprey is uncompromising: safe, elegant and fast. It already runs a full DAW, iPhone and Android apps, web servers, its own package registry, and GPT-2 on the GPU.**
+> **Osprey is a safe, elegant and fast programming language for apps, servers and GPU code. Write the logic once: algebraic effects let you swap what it runs on, SwiftUI or WinUI, CPU or GPU, and the compiler checks every side effect. It already runs a full DAW, phone apps, web servers and GPT-2.**
 
-Second sentence, when there is room:
-
-> **Typed algebraic effects let you write the logic once. The compiler checks every side effect, and you plug in what it runs on: SwiftUI or WinUI, CPU or GPU, the real disk or a test.**
-
-Longer pitches expand these two sentences and never replace them. Lead with the apps and be proud of them: they run today, so never write "can", "aims to" or "early". Name several kinds of app, never one alone: a single name reads as the only one. Let the list impress, without adjectives such as "serious". Avoid "general purpose" and "one language for everything".
+What it is, why you would want it, then the proof. Longer pitches expand these sentences and never replace them. Be proud of the apps: they run today, so never write "can", "aims to" or "early". Name several kinds of app, never one alone: a single name reads as the only one. Let the list impress, without adjectives such as "serious". Avoid "general purpose" and "one language for everything".
 
 ## The apps are the proof
 
@@ -32,7 +28,7 @@ Name Windows whenever you list desktop platforms.
 Other new languages have some of these. Lead with the combination, and with the apps that use it.
 
 1. **Effects in apps people install.** Algebraic effects mostly live in research languages. In Osprey they run a DAW, phone apps, servers and GPU code.
-2. **The UI toolkit comes with it.** [Osprey Native](#osprey-native) covers Mac, Windows, iPhone, Android and the web.
+2. **The UI toolkit comes with it.** [Osprey Native](#osprey-native) covers Mac, Windows, iPhone, Android and the web. Others have UI libraries too: lead with the phones.
 3. **Your syntax.** Default, ML, Python, TypeScript and Dart (preview) are syntax flavors of one language, mixed in one project.
 4. **Your memory model.** Tracing GC, Perceus ARC or compile-time ownership, with the same source.
 5. **CPU or GPU by swapping a handler.** The model's code does not change.
@@ -46,11 +42,12 @@ Checked 2 January 2027. Recheck before quoting: these move monthly.
 | --- | --- | --- | --- |
 | [Koka](https://github.com/koka-lang/koka) 3.2 | Its README says it is a research language, "not quite ready for production use" | Installable apps, a UI toolkit, a package registry | Years of effects research; Osprey's ARC follows its Perceus |
 | [Effekt](https://github.com/effekt-lang/effekt) 0.91, [Flix](https://flix.dev/) 0.82 | Effect languages from universities. Flix runs on the JVM | Native binaries and native UI | Flix: full effect polymorphism |
+| [Blood](https://github.com/anomalyco/blood) 0.0.30 | Began December 2026, 35,000 stars. Calls itself "early pre-alpha". Its UI library runs on macOS, Linux and the browser | Algebraic effects, iPhone and Android apps, a choice of memory models | Published speed results, model checking, far more attention |
 | [Roc](https://github.com/roc-lang/roc) 0.1 | First numbered release, November 2026 | Effect handlers, and apps you can install | A far larger community |
-| [MoonBit](https://www.moonbitlang.com/) 1.0 RC | Strong WebAssembly and tooling. Its community UI toolkit, [MoUI](https://gitcode.com/wzzc/MoUI/blob/main/README.md), calls mobile experimental | Typed effect handlers, and apps on both phone platforms | A 1.0 stability promise; far more packages |
+| [MoonBit](https://www.moonbitlang.com/) 1.0 RC | Strong WebAssembly and tooling. Its community UI toolkit, [MoUI](https://gitcode.com/wzzc/MoUI/blob/main/README.md), calls mobile experimental | Effect handlers, and apps on both phone platforms | A 1.0 stability promise; far more packages |
 | [Gleam](https://gleam.run/) 1.20 | Stable, with [companies in production](https://gleam.run/case-studies/) | Effects, native binaries, native UI, GPU | Stability, adoption and the BEAM |
 
-**What to claim:** Osprey is further along than the other effect languages at shipping real apps. **What not to claim:** "more mature than every new language". Gleam and MoonBit are ahead on stability, users and packages, and readers know it. Never write that a rival lacks a feature without checking its docs that day.
+**What to claim:** Osprey is further along than the other algebraic-effect languages at shipping real apps. **What not to claim:** "more mature than every new language". Gleam and MoonBit are ahead on stability, users and packages, and readers know it. Never write that a rival lacks a feature without checking its docs that day.
 
 Our own feature timeline finds evidence for 17 of its 20 feature families in Osprey, the most of 37 languages (next: 16). Use it to choose topics, never as a public score: it matches keywords and misses features.
 
@@ -59,7 +56,7 @@ Our own feature timeline finds evidence for 17 of its 20 feature families in Osp
 Google Trends, worldwide, 2026 (average interest; compare only within a line):
 
 - Functional programming 50, new programming language 32, **algebraic effects 14**, memory safe language 6, fastest programming language 2. Name algebraic effects; never lead with "fastest". Searches peaked in May and were near zero from October, so the apps still lead.
-- Dependency injection 11, algebraic effects 2, typed effects 0. Introduce effects as dependency injection that the compiler checks.
+- Dependency injection 11, algebraic effects 2. Introduce effects as dependency injection that the compiler checks.
 - Formal verification 12, cross platform app 6, native app development 4. Proof work earns its own pages, within the [limits below](#proofs).
 
 Developers also want [types that catch AI mistakes](https://github.blog/ai-and-ml/llms/why-ai-is-pushing-developers-toward-typed-languages/): say that the compiler catches the failures and side effects an agent forgets.
@@ -74,7 +71,13 @@ Say all three together, in this order, on first mention. Tie every feature to on
 
 ## Effects
 
-Always say **algebraic effects** and **typed** on first mention, then the main message: write the logic once, and plug in what it runs on. Then show code:
+**The name is algebraic effects.** Say it in full on first mention, then "effects". ❌ "Typed effects", "typed algebraic effects", "effect system" as names. That they are typed is a benefit to explain: "the compiler checks every side effect".
+
+- It is the term people search for: over five years "algebraic effects" averages 5, "effect handlers" 2 and "typed effects" 1 on Google Trends. All three are small, so always explain it in the next sentence.
+- It is what Koka, Flix and most effect languages call them.
+- It says more. [Blood](https://github.com/anomalyco/blood) says "typed effects" for services that a function lists and the compiler fills in. An Osprey handler can also stop the work or resume it where it paused.
+
+Then give the main message: write the logic once, and plug in what it runs on. Then show code:
 
 1. `effect` declares what the code needs, `perform` asks for it, and a `handler` or `handle` block supplies it.
 2. The app uses the real thing and the test swaps in a failure. The logic does not change.
@@ -90,7 +93,7 @@ Keep examples under 20 lines. ❌ Abstract headings such as "the edge picks the 
 
 - **App developers:** "Write your app once, with each platform's own widgets or your own canvas. A full DAW already runs on it."
 - **Python and ML:** "Keep `def`, `lambda` and f-strings; gain static types and GPU kernels. GPT-2 runs from the published weights."
-- **Backend:** "Every failure is a `Result`, and every outside call is a typed effect you swap in tests."
+- **Backend:** "Every failure is a `Result`, and every outside call is an effect you swap in tests."
 - **Audio:** "A whole DAW, from its window to its oscillators, in one language."
 - **Mathematicians:** "Write the formula in Lean and run it as compiled Osprey."
 - **Skeptics:** "Install Perception, then read its source." Then link the [limits](#qualifications-to-preserve).
