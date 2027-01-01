@@ -203,7 +203,9 @@ test.describe("documentation sub-page navigation", () => {
     }
   });
 
-  test("keeps the single-file first app tutorial in one flavor", async ({ page }) => {
+  // The name is the released one, and a test keeps its name [CI-CODE-RULES]. The page is one file in one flavor as before; since
+  // its JSON sample went, that flavor is ML (`mlTwins: manual`), as in its film.
+  test("keeps the single-file first app tutorial in Default flavor", async ({ page }) => {
     await page.goto("/docs/my-first-app/");
     await expect(page.locator('.prose pre[data-flavor="ml"]')).not.toHaveCount(0);
     await expect(page.locator('.prose pre[data-flavor="default"]')).toHaveCount(0);

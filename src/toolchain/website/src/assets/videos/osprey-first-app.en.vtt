@@ -1,0 +1,82 @@
+WEBVTT
+
+00:00.500 --> 00:10.031
+How many subscriptions are you paying for? In this tutorial we'll build a small app that reads your bank statement and finds every one of them, with what they cost you a year.
+
+00:10.781 --> 00:19.863
+First, VS Code needs the Osprey extension. Open the Extensions view, search for Osprey, and choose Install. It brings the compiler with it.
+
+00:20.648 --> 00:27.180
+Open an empty folder, and make a new file called statement.csv. Paste in three months of payments.
+
+00:27.380 --> 00:38.456
+Each line has a date, a description and an amount. Money that leaves the account has a minus sign. Banks let you download your own statement as a CSV file just like this one.
+
+00:39.615 --> 00:46.519
+Now make a second file, subscriptions.ospml. This is the app. Osprey programs start at main.
+
+00:46.719 --> 00:53.546
+readFile can fail, so it gives back a Result: Success with the text, or Error with the reason. We match on both.
+
+00:53.746 --> 01:00.178
+Right click, and choose Compile and Run. The statement comes out in the panel below. The app can read the file.
+
+01:01.348 --> 01:12.452
+What if you forget that a file can be missing? Delete the Error line. Osprey marks the match straight away, before you run anything, and says which case is missing. Undo, and the mark goes away.
+
+01:13.215 --> 01:19.235
+A line of text isn't much use yet. So describe a payment: the month, who was paid, and how many cents.
+
+01:19.435 --> 01:30.904
+readCents splits an amount at the decimal point and joins the two halves, so minus fifteen ninety nine becomes a whole number of cents. Money in whole cents never picks up rounding errors.
+
+01:31.104 --> 01:35.310
+Anything that doesn't look like an amount is an Error, with a message you choose.
+
+01:35.510 --> 01:45.629
+readPayment splits the line at the commas. Each use line takes one step, and the first step that fails ends the function with its error. There are no nested checks to write.
+
+01:46.815 --> 01:50.967
+Add a report that reads every line, and have main print it. Run it again.
+
+01:54.865 --> 02:02.565
+Every payment is now a typed record. The first line of the file is only the column names, so it's an Error, and the app carries on.
+
+02:04.381 --> 02:11.438
+Now the interesting part: what makes a payment a subscription? The same payee takes the same amount in three different months.
+
+02:11.638 --> 02:20.676
+addSpending keeps the money that went out. Two payments are the same bill when the payee and the price match. monthsPaid counts the months that bill turns up in.
+
+02:20.876 --> 02:30.498
+foldList walks a list one item at a time and builds up an answer. Here it starts with no months and adds each new one, so two coffees in one month still count once.
+
+02:30.698 --> 02:35.345
+And subscriptions keeps every bill paid in three months or more, with the biggest first.
+
+02:37.581 --> 02:47.462
+Print the names it found, and run it. The gym, Netflix, a meditation app and cloud storage. The supermarket isn't there, because its price changes every time.
+
+02:48.515 --> 02:53.907
+Last step: the money. These functions turn cents back into an amount and line up the columns.
+
+02:54.107 --> 03:00.703
+intDiv gives the whole dollars, and the remainder gives the cents. padStart keeps five cents as zero five.
+
+03:00.903 --> 03:08.576
+The report adds up the month and multiplies by twelve. It also lists any line it couldn't read, so nothing is skipped in silence.
+
+03:10.915 --> 03:18.125
+Run it. Eighty dollars a month is nine hundred and seventy one dollars a year. When did you last open that meditation app?
+
+03:19.415 --> 03:29.299
+Now make it yours. Change three months to two, and run it again. The Corner Cafe shows up, because the same coffee was bought in two months. Three was the better rule.
+
+03:30.615 --> 03:40.994
+Now your own statement. Download it from your bank, and save it over the sample. Your bank may put the amount before the description. Then the app can't read any line, and it tells you so.
+
+03:41.194 --> 03:48.435
+So tell the app which order to expect. In readPayment, swap the two names, and run it again. Every subscription is back.
+
+03:54.681 --> 03:59.667
+Your statement never leaves your computer. Every step and the finished code are on this page.
