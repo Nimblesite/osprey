@@ -230,23 +230,16 @@ fn eval_arg(cg: &mut Codegen, args: &[Expr], i: usize) -> Result<Value> {
 }
 
 /// The `i`-th positional argument as an opaque `i8*` collection handle. A flat
-/// list literal is rebuilt as a runtime list first — the list runtime cannot
-/// read the literal layout ([`crate::listlit::to_runtime_list`]).
+/// list literal is rebuilt as a runtime list first ([`crate::listlit::to_runtime_list`]).
 fn handle_arg(cg: &mut Codegen, args: &[Expr], i: usize) -> Result<Value> {
     let arg = eval_arg(cg, args, i)?;
     let v = crate::listlit::to_runtime_list(cg, arg);
     coerce_to(cg, v, LType::Ptr)
 }
 
-/// The `i`-th positional argument, evaluated without changing its Result
-/// representation.
-///
-/// This is the element/key funnel, so it is where a nested flat literal
-/// ESCAPES. The flat layout is a codegen-local optimization whose tag rides on
-/// the value; once stored, the container is described by its TYPE alone, and
-/// `List<List<int>>` promises runtime lists — a slot still holding a
-/// `{ length, data }` block reaches `osprey_list_*` as an `OspreyList` and
-/// segfaults ([`crate::listlit::escaping`]).
+/// The `i`-th positional argument, evaluated without changing its Result layout.
+/// Escapes any nested flat literal so containers always hold `OspreyList`
+/// ([`crate::listlit::escaping`]).
 fn unboxed_arg(cg: &mut Codegen, args: &[Expr], i: usize) -> Result<Value> {
     let arg = eval_arg(cg, args, i)?;
     Ok(crate::listlit::escaping(cg, arg))

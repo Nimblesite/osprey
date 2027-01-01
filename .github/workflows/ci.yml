@@ -288,9 +288,11 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-build
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - &download-wasm-runtime
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: wasm-runtime
+          path: src/toolchain/compiler
       - name: Restore artifact permissions
         run: chmod +x target/release/osprey target/release/examples/c
       - name: Build proof batch checkers and ir_lean
@@ -368,10 +370,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-build
-      - &download-wasm-runtime
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: wasm-runtime
+      - *download-wasm-runtime
       - name: Restore artifact permissions
         run: chmod +x target/release/osprey target/release/examples/c
 
@@ -1081,9 +1080,11 @@ jobs:
         with:
           name: osprey-build
       - *download-wasm-runtime
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - &download-proof-bins
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: proof-bins
+          path: target/proof
       - name: Restore artifact permissions
         run: chmod +x target/release/osprey target/release/examples/c target/proof/openai/check-batch.gc target/proof/openai/check-batch.arc target/proof/ir_lean
 
@@ -1366,9 +1367,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-build
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: proof-bins
+      - *download-proof-bins
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: mutantkit

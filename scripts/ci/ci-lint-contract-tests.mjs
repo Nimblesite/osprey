@@ -423,3 +423,15 @@ test('stage one builds shared artifacts once and test jobs reuse them without re
   ]) assert.match(job(name, ciFile), flag, `${name}: ${flag}`)
   assert.doesNotMatch(job('test-rust', ciFile), /cargo llvm-cov|install-tools\.sh llvm-cov/)
 })
+
+test('stage-one artifacts download to their upload common-ancestor paths', () => {
+  const ci = readFileSync(ciFile, 'utf8')
+  for (const [artifact, dest] of [
+    ['code-rules-tool', 'target/release'], ['wasm-runtime', 'src/toolchain/compiler'],
+    ['rust-tests', 'target/'], ['proof-bins', 'target/proof'],
+  ]) {
+    const hits = [...ci.matchAll(new RegExp(`download-artifact@[^\\n]+\\n\\s+with:\\n\\s+name: ${artifact}\\n(?:\\s+path: ([^\\n]+))?`, 'g'))]
+    assert.ok(hits.length > 0, `${artifact} has a download step`)
+    for (const hit of hits) assert.equal(hit[1], dest, `${artifact} downloads to ${dest}`)
+  }
+})
