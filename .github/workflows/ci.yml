@@ -1700,17 +1700,18 @@ jobs:
   # Reuse the current compiler when Build runs. A skipped or failed Build
   # still leaves the source-build path, including for website-only PRs.
   test-website:
-    # [CI-PHASES] Two halves: with every sample tried in every syntax, one runner outlasted its time.
-    name: "Tests: Website E2E (Playwright ${{ matrix.shard }}/2)"
+    # [CI-PHASES] Three parts: with every sample tried in every syntax, one runner outlasted its time, and four browsers
+    # drawing apps in software starved each other on its four cores.
+    name: "Tests: Website E2E (Playwright ${{ matrix.shard }}/3)"
     # After the FerroUI library, so its cache holds the one the playground's tests run on.
     needs: [changes, build, test-ferroui-browser]
     if: ${{ !cancelled() && needs.changes.outputs.site == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 11
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     permissions:
       actions: read
       contents: read
@@ -1779,7 +1780,7 @@ jobs:
       - uses: ./.github/actions/ferroui-browser
 
       - name: Run end-to-end tests
-        run: npm test -- --shard=${{ matrix.shard }}/2
+        run: npm test -- --shard=${{ matrix.shard }}/3
         working-directory: ./src/toolchain/website
         env:
           WEBSITE_PREBUILT_COMPILER: ${{ needs.build.result == 'success' && '1' || '' }}
