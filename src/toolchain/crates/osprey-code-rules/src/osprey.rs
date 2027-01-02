@@ -9,6 +9,7 @@ use crate::{limits, tree_flow, Rule, Source};
 use osprey_ast::to_json::rendered;
 use serde_json::Value;
 use std::ops::Range;
+use std::path::Path;
 use std::rc::Rc;
 
 /// Osprey, whose operators and built-in functions say nothing about the code of a package.
@@ -36,7 +37,10 @@ pub(super) fn read(path: &str, source: &str) -> Result<Source, String> {
 
 /// The probes that the file itself has. The parser gives every Dart program Dart's own library, which reads texts.
 fn written_probes(path: &str, tree: &Value) -> Result<u64, String> {
-    let empty = if path.ends_with(".dart") {
+    let empty = if Path::new(path)
+        .extension()
+        .is_some_and(|kind| kind == "dart")
+    {
         parsed(path, "void main() {}\n")?
     } else {
         Value::Null

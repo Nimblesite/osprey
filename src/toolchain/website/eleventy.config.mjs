@@ -13,7 +13,8 @@ import { DateTime } from "luxon";
 import { renderToString as renderTypeDiagram } from "typediagram-core";
 // Shared by the syntaxhighlight plugin, the transform below, and the
 // playground — one grammar, one colour scheme for the language.
-import { ospreyGrammar, ospreyMlGrammar } from "./src/js/osprey-grammar.mjs";
+import { ospreyGrammar } from "./src/js/osprey-grammar.mjs";
+import { ospreyMlGrammar } from "./src/js/osprey-ml-grammar.mjs";
 import videos from "./lib/videos.mjs";
 import {
   decodeEntities,
