@@ -265,6 +265,8 @@ for (const { id } of proofVideos) test(`proof film ${id} plays with real media, 
   await expect.poll(() => player.evaluate(video => video.textTracks[0].cues?.length ?? 0)).toBeGreaterThan(0);
   await expect(page.locator(".video-chapters a").first()).toBeVisible();
   await expect(page.locator(".video-transcript li").first()).toBeVisible();
+  // A playing video hides its controls after a while, and Tab then goes into it instead of past it.
+  await player.evaluate(video => video.pause());
   for (const link of [page.locator(".video-chapters a").first(), page.locator(".video-transcript a").first()]) {
     const type = () => link.evaluate((el) => [getComputedStyle(el).fontFamily, getComputedStyle(el).fontSize, el.offsetWidth, el.offsetHeight]);
     const resting = await type();
