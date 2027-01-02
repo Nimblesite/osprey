@@ -36,6 +36,29 @@ test("the reader adds a row, and SQL that SQLite refuses is explained", async ({
   await expect(view.locator(".database-table table")).toHaveCount(0);
 });
 
+for (const file of ["sql-wasm.js", "sql-wasm.wasm"]) {
+  test(`when ${file} does not arrive, the page says so, and Run downloads it again`, async ({ page }) => {
+    const blocked = new RegExp(file.replace(".", "\\."));
+    await page.route(blocked, (route) => route.abort());
+    await page.goto("/playground/");
+    await runExample(page, "SQLite database");
+    await expect(page.locator("#output-text")).toContainText(`Could not load /assets/vendor/sqlite/${file}`, { timeout: scaledTimeout(60_000) });
+    await expect(page.locator("#output-text")).toContainText("Check your connection and press Run again.");
+    await expect(page.locator("#ferroui-status")).toHaveText("SQLite did not load. The Output tab says why.");
+    await page.unroute(blocked);
+    await page.getByRole("button", { name: "Run", exact: true }).click();
+    await expect(page.locator(".database-totals")).toContainText("SQLite gets the same totals.", { timeout: scaledTimeout(60_000) });
+  });
+}
+
+test("the next program replaces the database, and the App tab stops speaking of SQLite", async ({ page }) => {
+  await openDatabase(page);
+  await runExample(page, "Hello");
+  await expect(page.locator("#output-text")).toContainText("Hello, WebAssembly!", { timeout: scaledTimeout(60_000) });
+  await expect(page.locator(".database")).toHaveCount(0);
+  await expect(page.locator("#ferroui-status")).toHaveText("This program drew nothing. What it printed is in the Output tab.");
+});
+
 test("the database fits a phone", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const view = await openDatabase(page);

@@ -257,7 +257,7 @@ test("Python interop guide's Codon comparison matches the recorded benchmark res
 test("homepage compares GPT-2 training and generation with the recorded M4 Max measurements", async ({ page }) => {
   await page.goto("/");
   const gpu = page.locator("#gpu");
-  for (const phrase of ["LLMs", "large language model", "Apple M4 Max", "CUDA for NVIDIA GPUs is next: 🚧 not released yet"]) await expect(gpu).toContainText(phrase);
+  for (const phrase of ["LLMs", "large language model", "Apple M4 Max", "One clean syntax for every GPU", "Metal for Apple, OpenCL for AMD, Intel and NVIDIA", "Vendor APIs stay optional", "CUDA is on the way: 🚧 not released yet"]) await expect(gpu).toContainText(phrase);
   await expect(gpu.getByRole("radio").first()).toBeChecked();
   for (const [label, times] of [["Train the LLM: one step", [25.2, 7.6, 7.8]], ["Generate text: 20 tokens", [6.5, 6.9, 6.8]]]) {
     await gpu.getByText(label, { exact: true }).click();

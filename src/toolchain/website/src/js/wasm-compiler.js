@@ -330,10 +330,7 @@ function showApp(status) {
 /** Runs a program on FerroUI, and says whether it drew an app. One that only calls the library has an output instead. */
 async function mountsApp(result, filename, uiTarget) {
   showApp("Mounting FerroUI WebAssembly host…");
-  if (!(await runtime.mountFerroUi(result, uiTarget))) {
-    $("ferroui-status").textContent = "This program drew nothing. What it printed is in the Output tab.";
-    return false;
-  }
+  if (!(await runtime.mountFerroUi(result, uiTarget))) return false;
   $("ferroui-status").textContent = `FerroUI running (${result.byteLength.toLocaleString()} bytes Wasm).`;
   setMetrics("ok", `compiled in ${result.compileMs.toFixed(0)} ms · FerroUI live`);
   setBanner("ok", `Compiled ${filename} and mounted FerroUI on WebAssembly.`);
@@ -342,7 +339,10 @@ async function mountsApp(result, filename, uiTarget) {
 
 async function showsDatabase(output) {
   showApp("Loading SQLite…");
-  await runtime.showDatabase(output, $("ferroui-host"));
+  await runtime.showDatabase(output, $("ferroui-host")).catch((error) => {
+    $("ferroui-status").textContent = "SQLite did not load. The Output tab says why.";
+    throw error;
+  });
   $("ferroui-status").textContent = "SQLite runs in this page, on the rows the program printed.";
 }
 
@@ -379,6 +379,7 @@ async function handleRunResult(result, filename) {
   }
   if (result.mode === "host" && await mountsApp(result, filename, uiTarget)) return;
   runtime.stopGuest("Switched to console run.");
+  $("ferroui-status").textContent = "This program drew nothing. What it printed is in the Output tab.";
   setOutput(result.output || stdout || "(program produced no output)");
   if (isDatabase(result.output ?? "")) await showsDatabase(result.output);
   else selectTab("tab-output");

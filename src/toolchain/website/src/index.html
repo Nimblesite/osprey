@@ -131,7 +131,7 @@ date: "git Last Modified"
           LLMs on the GPU
         </div>
         <h3>Run and train LLMs on your GPU</h3>
-        <p>GPT-2, a large language model, runs in Osprey. Swap one handler to move it from the CPU to the GPU. Metal and OpenCL work today. CUDA for NVIDIA GPUs is next: 🚧 not released yet.</p>
+        <p>GPT-2, a large language model, runs in Osprey. One clean syntax for every GPU: Metal for Apple, OpenCL for AMD, Intel and NVIDIA. Vendor APIs stay optional. CUDA is on the way: 🚧 not released yet.</p>
         <div class="lab-options" role="radiogroup" aria-label="What the LLM does">
           {% for run in gpuExample.timings %}
           <label><input type="radio" name="workload"{% if loop.first %} checked{% endif %}>{{ run.task }}</label>

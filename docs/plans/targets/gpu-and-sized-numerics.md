@@ -4,6 +4,24 @@
 
 Contract: [spec 0034 GPU computation](../../specs/runtime/0034-GPUComputation.md), [graphics backends](../../specs/runtime/GraphicsBackends.md) and the numeric contract in [the type system](../../specs/language/0004-TypeSystem.md). The other targets are in [the compile targets plan](compile-targets-and-code-generation.md).
 
+## CUDA first [GPU-BACKEND-CUDA]
+
+**User priority, critical: [workstream 0a](../README.md#0a-cuda).** 🚧 Nothing here exists yet. CUDA becomes the third adapter behind the contract Metal and OpenCL already share ([GPU-BACKEND-PORTABILITY](../../specs/runtime/0034-GPUComputation.md#vendor-independence--gpu-backend-portability)), so the same Osprey source runs on it unchanged. Take the steps in order.
+
+- [ ] **Spec.** Add `[GPU-BACKEND-CUDA]` to spec 0034: what the adapter loads, how kernels are compiled, which arithmetic settings are fixed, and what the user must install. Correct its sentence that no CUDA code is involved when the adapter lands.
+- [ ] **Decide how kernels become PTX**, with one `float32` map built both ways and the result recorded in the spec:
+  - NVIDIA's runtime compiler, [NVRTC](https://docs.nvidia.com/cuda/nvrtc/index.html), fed the C-family source that Metal and OpenCL share. It ships with the CUDA Toolkit, not the driver, so find out whether Osprey may ship it or the user must install it.
+  - LLVM's [NVPTX target](https://llvm.org/docs/NVPTXUsage.html), which needs a second lowering of each kernel.
+- [ ] **Adapter.** `gpu_cuda.c` and `gpu_cuda_api.h` beside `gpu_opencl.c`, loading NVIDIA's driver library at run time, so building or running Osprey without CUDA needs nothing from NVIDIA. It covers device, context, module, kernel, buffers, launch, readback and release. Check: a mock-driver suite like `gpu_opencl_tests.c` fails each driver call in turn, and every failure is an `Error` that names the call, with nothing leaked and no retry on the host.
+- [ ] **Selection** ([GPU-DEVICE](../../specs/runtime/0034-GPUComputation.md#device-selection--gpu-device)). `OSPREY_GPU=cuda` selects it, `gpuDevice()` answers `cuda:0`, and `auto` takes CUDA on a machine with an NVIDIA card, then OpenCL. Check: `gpu_selection_tests.c` covers CUDA present, absent and failing to start, and Metal and OpenCL still run with CUDA removed.
+- [ ] **Arithmetic** ([GPU-DEVICE-NATIVE](../../specs/runtime/0034-GPUComputation.md#native-arithmetic--gpu-device-native)). Results match the host's bytes wherever the spec promises it. NVRTC merges a multiply and an add by default, which changes results, so it is turned off (`--fmad=false`); division, square root and denormals keep their exact settings. Check: the mock suite reads the options passed, and turning merging back on makes a hardware test fail.
+- [ ] **Kernels on an NVIDIA card.** All of `src/osprey/tests/core/gpu` passes with CUDA forced, in both flavors under GC and ARC, with the launches counted to show that the card did the work. Needs the Windows machine; Linux needs a card we do not have yet.
+- [ ] **LLMs: run.** GPT-2 from the published weights gives the same 20 tokens on CUDA as the recorded Metal run, from unchanged source. Needs the card.
+- [ ] **LLMs: train.** The GPT-2 training run that works on Metal runs on CUDA, with its time recorded beside llm.c's on the same card. Needs the card.
+- [ ] **Speed.** Within 2× of a native CUDA program on the same card for the stencil, the reduction and the matrix product, recorded under `src/toolchain/benchmarks/`. The fast products for the local coding model (cuBLASLt and cuDNN) stay in [Osprey AI's plan](https://github.com/Nimblesite/osprey-ai/blob/main/docs/plans/local-coding-model.md).
+- [ ] **CI.** The adapter and its mock suite build and run on Linux and Windows on every pull request, with no card. Runs on the card are made by hand and recorded with date, card and driver: a rented GPU machine is used only if it scales to zero.
+- [ ] **Ship and say so.** The release carries the adapter. Only then do the homepage, the docs and the [messaging brief](../../messaging/osprey.md) drop "not released yet".
+
 ## Sized numeric types and native device arithmetic
 
 Eight sized types exist beside `int` and `float` as ordinary primitives, `GpuBuffer<T>` stores `T` at its own width, and a `float32` kernel runs native binary32 on the device, bit for bit the host's result for `+ - * /`, `sqrt` and the comparisons; nothing widens silently and the emulation builtins are gone. The types, host arithmetic, dense buffers, device dialect, loaders and FFI are landed. What remains is the GPU failure-path migration under [FAILURE-EXPLICIT], the forced-Metal gate on the ML workloads, and the final verification.
@@ -62,7 +80,6 @@ Backend coverage and graphics convergence:
 
 - [ ] SPIR-V compute coverage for AMD, Intel and NVIDIA without CUDA: the differential device gates [GPU-BACKEND-PORTABILITY].
 - [ ] WebGPU/WGSL backend paired with wasm32 [GPU-BACKEND-PORTABILITY]; WGSL and SPIR-V are one device sublanguage with two spellings.
-- [ ] **Next backend: CUDA for NVIDIA GPUs**, through the shared backend contract; test that removing CUDA leaves Metal and OpenCL execution available.
 - [ ] Extend the differential harness (`src/toolchain/crates/run_test_corpus.sh`) so every backend must match the host goldens byte-for-byte.
 - [ ] Metal kernel and graphics coverage in macOS CI: compute kernels already reach Metal through `src/toolchain/crates/osprey-codegen/src/gpu_device.rs`; graphics convergence reuses that path and the uniform ABI [`ospgfx_abi.h`](https://github.com/Nimblesite/osprey-examples/blob/main/src/osprey/examples/graphics/ospgfx_abi.h) in osprey-examples.
 - [ ] Graphics convergence: a device shader emitter over the extracted-kernel ABI [GPU-KERNEL-EXTRACT], MSL first, with `ospgfx_abi.h`'s slot protocol as the uniform binding. Check: one scene's fragment body written as an Osprey kernel renders a frame byte-identical to the hand-written shader at matched uniforms, and `base.metal` becomes generated output with the hand-written library kept as the differential reference.

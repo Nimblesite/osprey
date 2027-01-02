@@ -71,6 +71,7 @@ Take the first open one before anything in the table below. Each was run on 29 r
 | # | Workstream | Why it comes here | Plan | Factory scope |
 | --- | --- | --- | --- | --- |
 | 0 | [Osprey proves its own code](proofs/proof-kernel-lean-bridge-and-mathlib.md#osprey-proves-its-own-code-proof-self) | User priority: we depend on Lean until it can ([#956](https://github.com/Nimblesite/osprey/issues/956)) | [proof kernel](proofs/proof-kernel-lean-bridge-and-mathlib.md#osprey-proves-its-own-code-proof-self) | `/factory 8 hard docs/plans/proofs/proof-kernel-lean-bridge-and-mathlib.md#osprey-proves-its-own-code-proof-self` |
+| 0a | [CUDA](#0a-cuda) | User priority, critical: Osprey cannot use CUDA at all, and it is what people run and train LLMs on | [GPU and sized numerics](targets/gpu-and-sized-numerics.md#cuda-first-gpu-backend-cuda) | `/factory 8 hard docs/plans/targets/gpu-and-sized-numerics.md#cuda-first-gpu-backend-cuda` |
 | 1 | [Circuit breaker](#1-circuit-breaker) | CI proves nothing about three products; four other plans wait on it | [packages and split repositories](delivery/packages-and-split-repositories.md) | `/factory 4 hard #561` |
 | 2 | [Memory safety and soundness](#2-memory-safety-and-soundness) | Use-after-free, escapes and crashes beat everything (AGENTS.md) | [safety/](safety/) | `/factory 4 hard docs/plans/safety/memory-safety-and-compile-time-ownership.md` |
 | 2a | [In-place memory reuse](#2a-in-place-memory-reuse) | Overdue, user priority: ARC frees a block and allocates the same block again on every record, union and list step | [memory safety](safety/memory-safety-and-compile-time-ownership.md#in-place-reuse-mem-reuse) | `/factory 8 hard docs/plans/safety/memory-safety-and-compile-time-ownership.md#in-place-reuse-mem-reuse` |
@@ -86,11 +87,15 @@ Take the first open one before anything in the table below. Each was run on 29 r
 | 10 | [Code generation and overfitting](#10-code-generation-and-overfitting) | Programs that pass `--check` and fail to build | [compile targets](targets/compile-targets-and-code-generation.md) | `/factory 3 hard #566` |
 | 11 | [Language leftovers](#11-language-leftovers) | Small plans that only need finishing | [language/](language/) | `/factory 2 easy docs/plans/language/patterns-conditionals-and-flat-binding.md` |
 | 12 | [Proofs](#12-proofs) | Nothing in the compiler, the emitted IR or the runtime counts as proven yet | [proofs/](proofs/) | `/factory 4 hard docs/plans/proofs/contracts-and-verified-code.md#critical-projects-first-the-ir-the-compiler-emits` |
-| 13 | [Targets and GPU](#13-targets-and-gpu) | The largest backlog, lowest urgency | [targets/](targets/) | `/factory 4 hard docs/plans/targets/gpu-and-sized-numerics.md` |
+| 13 | [Targets and GPU](#13-targets-and-gpu) | The largest backlog, lowest urgency; CUDA is not in it, it is [0a](#0a-cuda) | [targets/](targets/) | `/factory 4 hard docs/plans/targets/gpu-and-sized-numerics.md` |
 | 14 | [Later guarantees and targets](#14-later-guarantees-and-targets) | Wanted by the user, after everything above; never at the cost of structural typing | [contracts and verified code](proofs/contracts-and-verified-code.md#phase-8-units-secrets-and-costs-verify-later), [targets/](targets/) | `/factory 4 hard docs/plans/proofs/contracts-and-verified-code.md#phase-8-units-secrets-and-costs-verify-later` |
 | — | [Parked](#parked) | New features; stabilization mode | | |
 
 Issue arrows: `A → B` means A blocks B or B is A's sub-issue, so do A first.
+
+### 0a. CUDA
+
+**User priority, critical.** 🚧 CUDA does not exist in Osprey yet: GPU code runs on Metal and OpenCL only. [CUDA first](targets/gpu-and-sized-numerics.md#cuda-first-gpu-backend-cuda) lists the steps in order, from one kernel on an NVIDIA card to GPT-2. The user asked for it, so stabilization mode does not hold it back. Writing the backend and testing it against a mock driver needs no NVIDIA card; the steps that do say so. The workstream is empty when GPT-2 runs on CUDA from unchanged source and a release ships it.
 
 ### 1. Circuit breaker
 

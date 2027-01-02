@@ -11,6 +11,8 @@ const CHECKS = {
 const loaded = new Map();
 let open = null; // one database at a time: the next run closes it
 
+const notLoaded = (src) => new Error(`Could not load ${src}. Check your connection and press Run again.`);
+
 export const isDatabase = (output) => output.split("\n").includes(MARK);
 
 function loadScript(src) {
@@ -20,7 +22,7 @@ function loadScript(src) {
       script.onerror = () => {
         loaded.delete(src);
         script.remove();
-        reject(new Error(`Could not load ${src}. Check your connection and press Run again.`));
+        reject(notLoaded(src));
       };
       document.head.append(script);
     }));
@@ -28,10 +30,22 @@ function loadScript(src) {
   return loaded.get(src);
 }
 
+/** SQLite's own bytes. Its loader remembers a failed download for good, so it only ever gets bytes that arrived. */
+async function sqliteBytes() {
+  const src = "/assets/vendor/sqlite/sql-wasm.wasm";
+  try {
+    const response = await fetch(src);
+    if (response.ok) return await response.arrayBuffer();
+  } catch {
+    // Refused below, like a download that the server answers with an error.
+  }
+  throw notLoaded(src);
+}
+
 async function loadSqlite() {
   await Promise.all([loadScript("/assets/vendor/sqlite/sql-wasm.js"), loadScript("/assets/vendor/prism/prism-core.min.js")]);
   await loadScript("/assets/vendor/prism/prism-sql.min.js");
-  return window.initSqlJs({ locateFile: () => "/assets/vendor/sqlite/sql-wasm.wasm" });
+  return window.initSqlJs({ wasmBinary: await sqliteBytes() });
 }
 
 /** The program's output, cut at its `::` lines. */
