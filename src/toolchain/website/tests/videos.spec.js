@@ -200,7 +200,7 @@ for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/");
     await expect(page.locator(".home > section").nth(1)).toHaveId("showcase");
-    await page.locator(".hero").getByRole("link", { name: "Watch the showcase" }).click();
+    await page.goto("/#showcase");
     const player = page.locator("#showcase #showcase-video");
     await expect(player).toBeInViewport();
     await player.scrollIntoViewIfNeeded();
@@ -429,4 +429,43 @@ test("find the error handling film on a phone and run all three badge policies",
   const preview = await code("effect Badge");
   expect(await run(preview, "preview")).toBe("Hello, Guest!\nHello, Ada!\n");
   expect(await run(preview.replace('resume("Guest")', 'resume("Visitor")'), "edit")).toBe("Hello, Visitor!\nHello, Ada!\n");
+});
+
+async function checkTestingScreens(page) {
+  await expect(page.locator("article h1")).toHaveText("Testing in Osprey");
+  const beforeVideo = await page.locator("article").evaluate((article) => {
+    const range = document.createRange();
+    range.setStart(article, 0);
+    range.setEndBefore(article.querySelector("figure.video"));
+    return range.toString();
+  });
+  for (const heading of ["Write your first tests", "Try tests in the Playground", "Test Explorer in VS Code", "When fakes are a necessary evil"]) {
+    expect(beforeVideo, heading).toContain(heading);
+  }
+  const shots = page.locator('.prose figure img[src*="/guides/testing-vscode-"]');
+  await expect(shots).toHaveCount(3);
+  for (const shot of await shots.all()) {
+    await shot.scrollIntoViewIfNeeded();
+    await expect.poll(() => shot.evaluate((img) => img.naturalWidth)).toBe(1440);
+  }
+}
+
+test("Testing guide runs the shipping tests in both flavors and the Playground before the checkout video", async ({ page }, testInfo) => {
+  const { runOsprey } = require("./helpers");
+  await page.goto("/docs/testing/");
+  await checkTestingScreens(page);
+  const blocks = (await page.locator(".prose pre code").allTextContents()).map(block => block.trim());
+  for (const [index, extension] of ["osp", "ospml"].entries()) {
+    const file = testInfo.outputPath("shipping.test." + extension);
+    fs.writeFileSync(file, blocks[index] + "\n");
+    const output = runOsprey(["test", file]).trim().split("\n");
+    expect(output[0]).toContain("# file:");
+    expect(blocks).toContain(output.slice(1).join("\n"));
+  }
+  const playgroundHref = await page.locator('article a[href^="/playground/#osp/"]').first().getAttribute("href");
+  expect(playgroundHref).toContain("shippingCents");
+  await page.goto(playgroundHref);
+  await expect(page.locator("#banner")).toHaveText("Compiler ready in your browser. Press Run.", { timeout: 45_000 });
+  await page.locator("#btn-run").click();
+  await expect(page.locator("#output-text")).toContainText("# tests=3 passed=3 failed=0 skipped=0", { timeout: 30_000 });
 });

@@ -1,28 +1,120 @@
 ---
+mlTwins: manual
 layout: page
 video: testing
 permalink: /docs/testing/
 eleventyComputed:
   title: "{{ (video | video).name }}"
-description: "Write tests as ordinary Osprey code, swap real services for test handlers, run them with osprey test, filter one case, and measure line coverage on the command line or in VS Code."
-tags: [testing, algebraic-effects, coverage, vscode, video, tutorials]
+description: "Write tests in Osprey with test and expect, run them in VS Code's Test Explorer or the browser Playground, measure line coverage, and isolate external services with effect handlers when needed."
+tags: [testing, coverage, vscode, playground, algebraic-effects, video, tutorials]
 ---
 
-**A test runs your real code with fake services.** Code that charges a card, writes a file or calls an API asks for it through an [effect](/docs/effects/). Production answers with a handler that does the real thing; a test answers with whatever the case needs: an approval, a decline, a full disk. No mocking library, no dependency injection, no test-only interface.
+{% from "native-capture.njk" import capture %}
 
-Tests are ordinary Osprey: `test(name, body)` runs a case and `expect(actual, expected)` checks a value. `osprey test` builds and runs them natively and prints the results.
+Tests in Osprey are ordinary Osprey files: no test framework to install and no separate syntax to learn. Call `test(name, body)` to declare a case and `expect(actual, expected)` to check a value. Run them natively with `osprey test`, in VS Code's Testing view, or straight in the [Playground](/playground/).
+
+## Write your first tests
+
+Save a file ending in `.test.osp` (or `.test.ospml`, `.test.py`, `.test.ts`) with the functions you want to check and your `test` calls:
+
+```osprey
+{{ testingExample.basic | safe }}
+```
+
+In ML flavor (`shipping.test.ospml`):
+
+```osprey-ml
+{{ testingExample.basicMl | safe }}
+```
+
+Run it with `osprey test`:
+
+```sh
+osprey test shipping.test.osp
+```
+
+```text
+ok 1 - orders of 5000 cents or more ship free
+ok 2 - smaller orders pay flat-rate shipping
+ok 3 - negative totals return an error
+1..3
+# tests=3 passed=3 failed=0 skipped=0
+# suites: 1 passed, 0 failed
+```
+
+The output is standard [TAP](https://testanything.org/); any failure exits with status 1. Assertions are soft, so a failing case keeps going and reports every mismatch in one run.
+
+- **`expect(actual, expected)`** checks equality across records, unions, lists and `Result`s at any depth. Comparing different types is a compile error, so `expect(5, "5")` never builds.
+- **`expectError(result, payload)`** checks that a `Result` failed with the expected error payload.
+- **Standalone files or projects:** point `osprey test` at one file, a directory (searched for `*.test.osp`, `*.test.ospml`, `*.test.ts`, and `*.test.py` files starting with `# osprey: flavor=python`), or a test project with an `osprey.toml`.
+
+## Try tests in the Playground
+
+You can edit and run Osprey tests in your browser with nothing installed:
+
+- **[Run `shipping.test.osp` in the Playground]({{ testingExample.basicPlayground }})** (Default flavor) — or **[open the ML version]({{ testingExample.basicMlPlayground }})** and press **Run**.
+- Break the flat-rate branch (change `795` to `995`) and press **Run** again to see the TAP failure line.
+- For a larger test suite across all four Playground syntaxes (ML, Dart, Default and Python), open the **[Playground](/playground/)** and choose **Test with fakes** in the examples bar.
+
+## Test Explorer in VS Code
+
+Install the [Osprey VS Code extension](/docs/installation/) to discover, run, debug and measure coverage for every test file in your workspace. Open the **Testing** view (beaker icon) to see each file and case, click the play button in the tree or editor gutter to run one case or the whole suite, and set breakpoints inside tests to debug them.
+
+{{ capture("/assets/images/guides/testing-vscode-explorer.png", "VS Code Testing view listing shipping.test.osp with three passing Osprey test cases and green checkmarks in both the sidebar tree and editor gutter.", "The Testing view discovers every test file and case, with pass and run controls in the sidebar and editor gutter.", 1440, 810) }}
+
+When an assertion fails, VS Code marks the case red in the Testing view and shows the expected and actual values inline at the failing test:
+
+{{ capture("/assets/images/guides/testing-vscode-failure.png", "VS Code Testing view with a failing test in shipping.test.osp and an inline failure message in the editor showing expected 795, got 995.", "A failing case shows each mismatch inline beside the test.", 1440, 810) }}
+
+Choose **Run Tests with Coverage** to shade covered and uncovered lines in the editor and view per-file percentages in the **Test Coverage** panel:
+
+{{ capture("/assets/images/guides/testing-vscode-coverage.png", "VS Code Testing view and Test Coverage panel after Run Tests with Coverage on shipping.test.osp, showing 100% line coverage and green coverage bars in the editor gutter.", "Run Tests with Coverage reports per-file line percentages and marks executed lines in the editor.", 1440, 810) }}
+
+## Assertions
+
+| Assertion | Passes when |
+| --- | --- |
+| `expect(actual, expected)` | the two values are equal |
+| `check(label, expected, actual)` | the same, with a label in the failure message |
+| `expectTrue(x)`, `expectFalse(x)` | `x` is `true`, or `false` |
+| `expectAll([a, b, …])`, `checkAll(label, [a, b, …])` | every condition holds; each is reported separately |
+| `expectError(result, payload)` | `result` is an `Error` carrying `payload` |
+
+Write `try` around fallible integer arithmetic in tests and check the `Result` directly (or use `try { … } ?: expectTrue(false)`), so an overflow fails the case instead of silently wrapping.
+
+## Filter one case and measure coverage
+
+Run a single case by name with `--filter`:
+
+```sh
+osprey test shipping.test.osp --filter "smaller orders pay flat-rate shipping"
+```
+
+Add `--coverage` to print per-file line coverage, or `--coverage-json <path>` to emit a report for CI:
+
+```sh
+osprey test shipping.test.osp --coverage
+```
+
+## When fakes are a necessary evil
+
+Prefer testing real code against real dependencies whenever you can. Fakes can drift from the real service and hide integration bugs, so reach for them last, not first.
+
+Sometimes, though, hitting the real dependency in a test suite is impractical or destructive: charging a real credit card on every CI run, filling up a real disk to test rollback, or forcing a payment provider to decline on demand. In those cases, a fake is a necessary evil.
+
+When you do have to isolate an external service, Osprey's typed [effects](/docs/effects/) keep the ceremony small. Code asks for the external call through an `effect`; production installs the real handler, and the test installs a stub, spy or failure handler for just that case — with no mocking library, no dependency injection container and no test-only interface. The video below walks through a complete payment-checkout example from the repository.
 
 {% videoPlayer video %}
 
-## The code under test
+### The code under test
 
-A checkout charges a card through a `Payments` effect. It does not know which bank, or whether there is one:
+A checkout charges a card through a `Payments` effect. It does not know which bank answers, or whether there is one:
 
 ```osprey
 {{ testingExample.source | safe }}
 ```
 
-## The tests
+### The tests
 
 Each test installs its own `Payments` handler, then calls the real `checkout`:
 
@@ -30,13 +122,13 @@ Each test installs its own `Payments` handler, then calls the real `checkout`:
 {{ testingExample.tests | safe }}
 ```
 
-- **Stubs** give canned answers: `approved` always approves and `declined` always declines.
-- **Spies** record what the code asked for: the third test counts charges and checks there were none.
-- **Error injection** is a stub that returns `Error`. Every failure path is one handler away.
+- **Stubs** return canned answers: `approved` always approves and `declined` always declines.
+- **Spies** record what the code asked for: the third test counts charges and asserts there were none.
+- **Error injection** is a stub that returns `Error`, so every failure path is one handler away.
 
-`exactly` makes integer arithmetic in a test fail the case on overflow instead of wrapping, so a test cannot pass on a wrong number.
+Wrapping the spy body in `try { … } ?: expectTrue(false)` turns any integer overflow on `charges + 1` into a test failure.
 
-## Run them
+### Run the project suite
 
 The tests live beside the code in their own project. Its `osprey.toml` adds the code's folder as a source root:
 
@@ -57,11 +149,7 @@ ok 3 - an empty order never reaches the bank
 # suites: 1 passed, 0 failed
 ```
 
-The output is [TAP](https://testanything.org/); any failure exits with status 1. A directory without `osprey.toml` is searched for `*.test.osp`, `*.test.ospml`, `*.test.py` and `*.test.ts` files, one per [flavor](/docs/flavors/).
-
-## A failing test
-
-Change `cents <= 0` to `cents < 0` in `checkout`, and an empty order reaches the bank. The spy catches it:
+Change `cents <= 0` to `cents < 0` in `checkout`, and an empty order reaches the bank. The spy catches both mismatches at once:
 
 ```text
 ok 1 - an approved card gets a receipt
@@ -74,17 +162,12 @@ not ok 3 - an empty order never reaches the bank
 # suites: 0 passed, 1 failed
 ```
 
-Assertions are soft: the case carries on, so you see every mismatch at once.
-
-## One case, and coverage
-
-Run a single case by name with `--filter`:
+Filter one case or measure coverage across the project:
 
 ```sh
 osprey test src/osprey/examples/testing/tests --filter "a declined card says why"
+osprey test src/osprey/examples/testing/tests --coverage
 ```
-
-Add `--coverage` to see which lines ran:
 
 ```text
 # coverage: 100.0% (5/5 lines) …/src/checkout.osp
@@ -92,23 +175,7 @@ Add `--coverage` to see which lines ran:
 # coverage total: 89.5% (17/19 lines)
 ```
 
-The two uncovered lines are the spy's charge arm: the bank was never called. `--coverage-json <path>` writes the report for CI.
-
-## In VS Code
-
-The [Osprey extension](/docs/installation/) lists every test file and case in the Testing view. Run or debug one case, a file or all of them; breakpoints inside a test stop. **Run with Coverage** shades covered and uncovered lines in the editor. A failed case shows each `expect` failure, with the expected and actual values, at that test.
-
-## Assertions
-
-| Assertion | Passes when |
-| --- | --- |
-| `expect(actual, expected)` | the two values are equal |
-| `check(label, expected, actual)` | the same, with a label in the failure message |
-| `expectTrue(x)`, `expectFalse(x)` | `x` is `true`, or `false` |
-| `expectAll([a, b, …])`, `checkAll(label, [a, b, …])` | every condition holds; each is reported separately |
-| `expectError(result, payload)` | `result` is a `Error` carrying `payload` |
-
-Values compare whole: records, unions, lists and `Result`s at any depth. Comparing values of different types is a compile error, so `expect(5, "5")` never builds.
+The two uncovered lines are the spy's `charge` arm: the bank was never called.
 
 [Error handling](/docs/error-handling/) covers the `Error` / `try` model. [Guarantees](/docs/guarantees/) hold test handlers to their promises; [hunt for bugs](/docs/hunt/) finds crashing inputs; [formal verification](/docs/proofs/formal-verification/) goes beyond tests. See the [testing specification](/spec/0027-testingframework/).
 

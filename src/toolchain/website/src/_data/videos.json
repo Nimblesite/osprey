@@ -462,8 +462,8 @@
     "durationSeconds": 59
   },
   "testing": {
-    "name": "Testing in Osprey: real code, fake services",
-    "description": "A four-minute tutorial. Test a checkout that charges a card without a bank: stub and spy handlers answer its Payments effect, osprey test runs the real code, a one-character bug fails the spy, then one case by name and line coverage.",
+    "name": "Testing in Osprey",
+    "description": "A four-minute tutorial on testing code that talks to external services: replace a Payments effect with stub and spy handlers when real calls are impractical, run osprey test, catch a one-character bug, filter one case, and measure line coverage.",
     "kind": "tutorial",
     "content": "/assets/videos/osprey-testing.mp4",
     "poster": "/assets/videos/osprey-testing-poster.jpg",

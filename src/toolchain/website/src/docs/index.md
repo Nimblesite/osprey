@@ -88,7 +88,7 @@ A syntax flavor changes how you write Osprey. Mix [Default](/docs/default/), [ML
 
 ## Test, profile, ship
 
-- **[Testing](/docs/testing/)**: run your real code against fake services; filter, coverage and VS Code.
+- **[Testing](/docs/testing/)**: write tests as ordinary Osprey, run them in VS Code or the Playground, filter cases and measure line coverage.
 - **[Profiling](/docs/profiling/)**: find hot functions and lines in VS Code; check for leaks.
 - **[Hunt for bugs](/docs/hunt/)**: find inputs that crash your program.
 - **[Document your modules](/docs/documentation/)**: API references and tested examples from doc comments.
