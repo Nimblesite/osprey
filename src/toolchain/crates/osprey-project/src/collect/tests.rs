@@ -13,7 +13,7 @@ fn graph_of(source: &str) -> crate::model::ProjectGraph {
         imports: Vec::new(),
         statements,
     }];
-    collect(&contributions, &[], None).0
+    collect(&contributions, &[], [None; 2]).0
 }
 
 #[test]

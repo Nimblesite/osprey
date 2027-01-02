@@ -8,8 +8,8 @@ from ui import Body, Large, Primary, Ui
 
 # The program starts here: a sky from `opening` on, moving at `pace`,
 # with `about` and `controls` under it.
-def program():
-    return skyApp(opening(), pace(), about, controls)
+def main():
+    return showInPage(skyApp(opening(), pace(), about, controls))
 
 
 # The day the sky opens on, from 1800 to 2050, and how many days pass in a second.

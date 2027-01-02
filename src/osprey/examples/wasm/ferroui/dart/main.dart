@@ -4,7 +4,7 @@
 import 'names.dart' as Ferro;
 
 // The program starts here: a count from 0, drawn by `view`, and changed by `respond` at each click.
-program() => counterApp(0, view, respond);
+void main() => showInPage(counterApp(0, view, respond));
 
 enum Msg { add, reset }
 

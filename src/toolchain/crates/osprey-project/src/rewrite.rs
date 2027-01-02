@@ -197,14 +197,14 @@ impl Resolver<'_> {
         self.locate_since(site, context.source);
     }
 
-    /// Whether `key` is a file-scope cell of the entry source, assigned from
+    /// Whether `key` is a file-scope cell of the entry or its host, assigned from
     /// that source: its handler arms own it ([MODULES-FILE-SCOPE-BINDING]).
     fn entry_cell(&self, key: &SymbolKey, context: &Context) -> bool {
-        context.source == self.entry_source
+        self.holds_cells(context.source)
             && self.graph.declarations.get(key).is_some_and(|declaration| {
                 declaration.state_owner
                     && declaration.owner.is_empty()
-                    && declaration.source == self.entry_source
+                    && declaration.source == context.source
             })
     }
 

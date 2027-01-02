@@ -2,7 +2,7 @@
 namespace counter
 
 // The program starts here: a count from 0, drawn by `view`, and changed by `respond` at each click.
-program () = counterApp (0, view, respond)
+main () = showInPage (counterApp (0, view, respond))
 
 type Msg = Add | Reset
 

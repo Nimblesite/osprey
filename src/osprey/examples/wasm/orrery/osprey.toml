@@ -4,7 +4,8 @@
 name = "orrery"
 source_roots = ["."]
 default_namespace = "app"
-entry = "host.ospml"
+entry = "main.ospml"
+host = "host.ospml"
 
 [modules]
 allow_wildcard_imports = false

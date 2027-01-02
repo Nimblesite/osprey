@@ -81,7 +81,8 @@ def total(measure):
     return foldList(books(), 0, lambda sum, s: sum + measure(s))
 
 
-print("""::OSPREY-STUDIO|1
+def schema():
+    return """::OSPREY-STUDIO|1
 ::DDL
 CREATE TABLE sales (
   id      INTEGER PRIMARY KEY,
@@ -90,8 +91,7 @@ CREATE TABLE sales (
   qty     INTEGER NOT NULL,
   price   INTEGER NOT NULL
 );
-::SEED""")
-printed(seed)
+::SEED"""
 
 
 def metrics():
@@ -103,7 +103,8 @@ def metrics():
 ::METRIC|revenue_tier|{tier(revenue)}"""
 
 
-print("""::END-SEED
+def queries():
+    return """::END-SEED
 ::QUERY|revenue_by_region|Revenue by region
 SELECT region, SUM(qty * price) AS revenue, SUM(qty) AS units
 FROM sales GROUP BY region ORDER BY revenue DESC;
@@ -118,10 +119,16 @@ SELECT CASE WHEN price >= 15 THEN 'Premium'
 FROM sales GROUP BY grade ORDER BY revenue DESC;
 ::QUERY|big_orders|Biggest orders
 SELECT id, product, region, qty, price, qty * price AS revenue
-FROM sales ORDER BY revenue DESC LIMIT 5;""")
-match attempt(metrics):
-    case Success(value=lines):
-        print(lines)
-    case Error(message=_):
-        print("arithmetic fault")
-print("::END")
+FROM sales ORDER BY revenue DESC LIMIT 5;"""
+
+
+def main():
+    print(schema())
+    printed(seed)
+    print(queries())
+    match attempt(metrics):
+        case Success(value=lines):
+            print(lines)
+        case Error(message=_):
+            print("arithmetic fault")
+    print("::END")

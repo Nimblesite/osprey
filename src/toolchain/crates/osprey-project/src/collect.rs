@@ -13,13 +13,12 @@ use std::collections::BTreeSet;
 pub(crate) fn collect(
     contributions: &[Contribution],
     sources: &[SourceMetadata],
-    entry_source: Option<usize>,
+    cell_sources: [Option<usize>; 2],
 ) -> (ProjectGraph, Vec<ProjectError>) {
     let mut collector = Collector {
-        graph: ProjectGraph::default(),
+        graph: ProjectGraph::holding(cell_sources),
         errors: Vec::new(),
         sources,
-        entry_source,
     };
     for (index, contribution) in contributions.iter().enumerate() {
         let namespace = contribution.namespace.label();
@@ -63,9 +62,6 @@ pub(crate) struct Collector<'a> {
     pub(crate) graph: ProjectGraph,
     pub(crate) errors: Vec<ProjectError>,
     pub(crate) sources: &'a [SourceMetadata],
-    /// The selected entry source, whose file scope may hold handler-owned
-    /// cells ([MODULES-FILE-SCOPE-BINDING]).
-    pub(crate) entry_source: Option<usize>,
 }
 
 /// Implements `Diagnostics` for a pass that owns `sources` and `errors` fields.
@@ -83,6 +79,24 @@ pub(crate) use impl_diagnostics;
 impl_diagnostics!(Collector);
 
 impl Collector<'_> {
+    /// Checks a `mut` at file scope: only the entry and its host have one, and since a cell keeps
+    /// its own name in the program, not both of one name.
+    fn file_scope_cell(&mut self, name: &str, source: usize, position: Option<Position>) {
+        if !self.graph.cell_sources.contains(&Some(source)) {
+            self.error(source, position, "namespace-level `mut` is forbidden");
+        }
+        let taken = self.graph.declarations.iter().any(|(key, declaration)| {
+            declaration.state_owner
+                && declaration.owner.is_empty()
+                && declaration.source != source
+                && key.path.last().is_some_and(|other| other == name)
+        });
+        if taken {
+            let message = format!("state cell `{name}` is declared by both the entry and its host");
+            self.error(source, position, message);
+        }
+    }
+
     #[expect(
         clippy::too_many_arguments,
         clippy::too_many_lines,
@@ -136,8 +150,8 @@ impl Collector<'_> {
                 position,
                 ..
             } => {
-                if *mutable && owner.is_empty() && self.entry_source != Some(source) {
-                    self.error(source, *position, "namespace-level `mut` is forbidden");
+                if *mutable && owner.is_empty() {
+                    self.file_scope_cell(name, source, *position);
                 }
                 let key = key(namespace, owner, name);
                 self.declare(

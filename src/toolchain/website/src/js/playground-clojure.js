@@ -3,7 +3,10 @@ export const CLOJURE = [
   { label: "Hello", code: `(defn greet [name]
   (str "Hello, " name "! 40 + 2 = " (+ 40 2)))
 
-(println (greet "WebAssembly"))
+(defn -main []
+  (println (greet "WebAssembly")))
+
+(-main)
 ` },
   { label: "Game of Life", code: `;; Conway's Game of Life. The board is the set of living cells.
 (def glider #{[1 0] [2 1] [0 2] [1 2] [2 2]})
@@ -22,13 +25,16 @@ export const CLOJURE = [
 (defn row [cells y]
   (apply str (for [x (range 8)] (if (cells [x y]) "# " ". "))))
 
-(loop [cells glider, generation 0]
-  (when (<= generation 12)
-    (when (zero? (rem generation 4))
-      (println "Generation" generation)
-      (doseq [y (range 7)]
-        (println (row cells y))))
-    (recur (step cells) (inc generation))))
+(defn -main []
+  (loop [cells glider, generation 0]
+    (when (<= generation 12)
+      (when (zero? (rem generation 4))
+        (println "Generation" generation)
+        (doseq [y (range 7)]
+          (println (row cells y))))
+      (recur (step cells) (inc generation)))))
+
+(-main)
 ` },
   { label: "Bank ledger", code: `;; A transfer that cannot happen throws, and the ledger stays as it was.
 (def accounts {"alice" 100, "bob" 20})
@@ -56,16 +62,19 @@ export const CLOJURE = [
       (println "refused" (ex-message e) (ex-data e))
       ledger)))
 
-(def closing
-  (reduce try-transfer accounts
-          [{:from "alice" :to "bob" :amount 30}
-           {:from "bob" :to "carol" :amount 5}
-           {:from "bob" :to "alice" :amount 500}
-           {:from "bob" :to "alice" :amount "ten"}]))
+(def orders
+  [{:from "alice" :to "bob" :amount 30}
+   {:from "bob" :to "carol" :amount 5}
+   {:from "bob" :to "alice" :amount 500}
+   {:from "bob" :to "alice" :amount "ten"}])
 
-(println closing)
-(println "Money kept?" (= (apply + (vals accounts))
-                          (apply + (vals closing))))
+(defn -main []
+  (let [closing (reduce try-transfer accounts orders)]
+    (println closing)
+    (println "Money kept?" (= (apply + (vals accounts))
+                              (apply + (vals closing))))))
+
+(-main)
 ` },
   { label: "Any shape of data", code: `;; Nobody declared a type for this order. Each value is asked what it is.
 (def order
@@ -96,23 +105,17 @@ export const CLOJURE = [
 (defn total [{:keys [items]}]
   (reduce + (for [{:keys [qty price]} items] (* qty price))))
 
-(show "" "order" order)
-(println "total" (total order))
+(defn -main []
+  (show "" "order" order)
+  (println "total" (total order)))
+
+(-main)
 ` },
   { label: "Strong typing", code: `;; A value of the wrong type is refused. It is never turned into another.
 (defn attempt [label f]
   (println label "->"
            (try (f)
                 (catch Exception e (str "refused: " (ex-message e))))))
-
-(attempt "1 + 2.5" #(+ 1 2.5))
-(attempt "1 + \\"x\\"" #(+ 1 "x"))
-(attempt "1 + \\"2\\"" #(+ 1 "2"))
-(attempt "true + 1" #(+ true 1))
-(attempt "nil + 1" #(+ nil 1))
-(attempt "first of 5" #(first 5))
-
-(println "Is 1 the text \\"1\\"?" (= 1 "1"))
 
 ;; Ask what a value is, then use it as that.
 (defn double-it [x]
@@ -122,7 +125,18 @@ export const CLOJURE = [
     (vector? x) (mapv double-it x)
     :else (throw (ex-info "Cannot double this" {:value x}))))
 
-(println (double-it [21 "ha" [1.5 "ho"]]))
-(attempt "double nil" #(double-it nil))
+(defn -main []
+  (attempt "1 + 2.5" #(+ 1 2.5))
+  (attempt "1 + \\"x\\"" #(+ 1 "x"))
+  (attempt "1 + \\"2\\"" #(+ 1 "2"))
+  (attempt "true + 1" #(+ true 1))
+  (attempt "nil + 1" #(+ nil 1))
+  (attempt "first of 5" #(first 5))
+
+  (println "Is 1 the text \\"1\\"?" (= 1 "1"))
+  (println (double-it [21 "ha" [1.5 "ho"]]))
+  (attempt "double nil" #(double-it nil)))
+
+(-main)
 ` },
 ];

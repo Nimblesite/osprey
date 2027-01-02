@@ -1,7 +1,8 @@
 // The playground's short examples [WASM-BROWSER-COMPILER]: each is the same program in every syntax.
 export const HELLO = {
   ml: `greet name = "Hello, \${name}! 40 + 2 = \${40 + 2}"
-print (greet "WebAssembly")
+
+main () = print (greet "WebAssembly")
 `,
   dart: `void main() {
   print('Hello from Dart on WebAssembly! 40 + 2 = \${40 + 2}');
@@ -9,13 +10,14 @@ print (greet "WebAssembly")
 `,
   osp: `fn greet(name) = "Hello, \${name}! 40 + 2 = \${40 + 2}"
 
-print(greet("WebAssembly"))
+fn main() = print(greet("WebAssembly"))
 `,
   py: `def greet(name):
     return f"Hello, {name}! 40 + 2 = {40 + 2}"
 
 
-print(greet("WebAssembly"))
+def main():
+    print(greet("WebAssembly"))
 `,
 };
 
@@ -37,7 +39,7 @@ run () =
     perform Audit.note "[\${tag Alert}] zero server round-trips"
     lines
 
-print (run ())
+main () = print (run ())
 `,
   dart: `enum Severity { info, alert }
 
@@ -83,7 +85,7 @@ fn run() = {
     lines
 }
 
-print(run())
+fn main() = print(run())
 `,
   py: `@union
 class Severity:
@@ -118,7 +120,8 @@ def run():
     perform(Audit.note(f"[{tag(Alert())}] zero server round-trips"))
 
 
-printed(run)
+def main():
+    printed(run)
 `,
 };
 
@@ -127,7 +130,7 @@ export const CALL_THE_PAGE = {
 
 osprey_web_dispatch message = osprey_web_render ("event:" + message)
 
-print (osprey_web_render "ready")
+main () = print (osprey_web_render "ready")
 `,
   dart: `// osprey: namespace=app
 import 'page.dart' as Page;
@@ -143,7 +146,7 @@ void main() {
 
 fn osprey_web_dispatch(message) = osprey_web_render("event:" + message)
 
-print(osprey_web_render("ready"))
+fn main() = print(osprey_web_render("ready"))
 `,
   py: `@extern
 @requires()
@@ -154,7 +157,8 @@ def osprey_web_dispatch(message):
     return osprey_web_render("event:" + message)
 
 
-print(osprey_web_render("ready"))
+def main():
+    print(osprey_web_render("ready"))
 `,
 };
 
@@ -162,8 +166,9 @@ export const CALL_A_LIBRARY = {
   ml: `extern ferro_abi_version -> int32 ![]
 extern ferro_api_fingerprint -> int ![]
 
-print "FerroUI answered from C: version \${toInt (ferro_abi_version ())}"
-print "Fingerprint of its functions: \${ferro_api_fingerprint ()}"
+main () =
+    print "FerroUI answered from C: version \${toInt (ferro_abi_version ())}"
+    print "Fingerprint of its functions: \${ferro_api_fingerprint ()}"
 `,
   dart: `// osprey: namespace=app
 import 'ferro.dart' as Ferro;
@@ -178,8 +183,10 @@ void main() {
   osp: `extern fn ferro_abi_version() -> int32 ![]
 extern fn ferro_api_fingerprint() -> int ![]
 
-print("FerroUI answered from C: version \${toInt(ferro_abi_version())}")
-print("Fingerprint of its functions: \${ferro_api_fingerprint()}")
+fn main() = {
+    print("FerroUI answered from C: version \${toInt(ferro_abi_version())}")
+    print("Fingerprint of its functions: \${ferro_api_fingerprint()}")
+}
 `,
   py: `@extern
 @requires()
@@ -191,8 +198,9 @@ def ferro_abi_version() -> int32: ...
 def ferro_api_fingerprint() -> int: ...
 
 
-print(f"FerroUI answered from C: version {toInt(ferro_abi_version())}")
-print(f"Fingerprint of its functions: {ferro_api_fingerprint()}")
+def main():
+    print(f"FerroUI answered from C: version {toInt(ferro_abi_version())}")
+    print(f"Fingerprint of its functions: {ferro_api_fingerprint()}")
 `,
 };
 

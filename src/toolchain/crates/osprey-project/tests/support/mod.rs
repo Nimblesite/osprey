@@ -4,26 +4,14 @@ use osprey_ast::{
 };
 use osprey_project::{assemble, ProjectConfig, SourceFile};
 use osprey_syntax::{parse_program_with_flavor, Flavor};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub(crate) fn config(entry: &str) -> ProjectConfig {
     ProjectConfig {
-        directory: PathBuf::from("."),
-        name: "app".to_string(),
         source_roots: vec![PathBuf::from("src")],
-        python_sources: Vec::new(),
-        typescript_sources: Vec::new(),
-        dart_sources: Vec::new(),
         default_namespace: Some("app".to_string()),
         entry: Some(PathBuf::from(entry)),
-        memory: None,
-        flavor: None,
-        allow_wildcard_imports: false,
-        types: None,
-        dependencies: Vec::new(),
-        discipline: None,
-        diagnostics: true,
-        lints: osprey_types::LintLevels::default(),
+        ..ProjectConfig::for_root(Path::new("."))
     }
 }
 

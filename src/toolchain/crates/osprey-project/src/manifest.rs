@@ -27,6 +27,8 @@ pub struct ProjectConfig {
     pub default_namespace: Option<String>,
     /// Optional entry source, relative to the manifest directory.
     pub entry: Option<PathBuf>,
+    /// Optional source besides the entry that may hold cells ([MODULES-HOST-SOURCE]).
+    pub host: Option<PathBuf>,
     /// Default memory strategy for compilation and editor diagnostics.
     pub memory: Option<String>,
     /// Optional project-wide flavor **override**, not a fallback: `parse_source`
@@ -137,6 +139,16 @@ impl ProjectConfig {
         crate::source::contains(root, self, path)
     }
 
+    /// Names the source that is the project's `entry` or its `host`.
+    fn assign(&mut self, role: &str, path: String) {
+        let named = if role == "host" {
+            &mut self.host
+        } else {
+            &mut self.entry
+        };
+        *named = Some(path.into());
+    }
+
     /// Defaults for a manifest-free directory project.
     #[must_use]
     pub fn for_root(root: &Path) -> Self {
@@ -145,20 +157,16 @@ impl ProjectConfig {
             .and_then(|value| value.to_str())
             .unwrap_or("app")
             .to_string();
-        let source = if root.join("src").is_dir() {
-            "src"
-        } else {
-            "."
-        };
         Self {
             directory: root.to_path_buf(),
             default_namespace: Some(name.clone()),
             name,
-            source_roots: vec![PathBuf::from(source)],
+            source_roots: vec![default_source_root(root)],
             python_sources: Vec::new(),
             typescript_sources: Vec::new(),
             dart_sources: Vec::new(),
             entry: None,
+            host: None,
             memory: None,
             flavor: None,
             allow_wildcard_imports: false,
@@ -189,6 +197,12 @@ impl ProjectConfig {
             Err(errors)
         }
     }
+}
+
+/// `src` where there is one, else the project's own directory.
+fn default_source_root(root: &Path) -> PathBuf {
+    let has_src = root.join("src").is_dir();
+    PathBuf::from(if has_src { "src" } else { "." })
 }
 
 fn parse_line(
@@ -243,7 +257,7 @@ fn apply_key(
         ("project", "default_namespace") => {
             codec::parse_string(value).map(|v| config.default_namespace = Some(v))
         }
-        ("project", "entry") => codec::parse_string(value).map(|v| config.entry = Some(v.into())),
+        ("project", "entry" | "host") => codec::parse_string(value).map(|v| config.assign(key, v)),
         ("project" | "package", "memory") => codec::parse_string(value)
             .and_then(|name| parse_memory(&name))
             .map(|name| config.memory = Some(name)),

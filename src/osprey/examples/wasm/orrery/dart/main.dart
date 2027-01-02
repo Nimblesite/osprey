@@ -11,7 +11,7 @@ import 'names.dart' as Names;
 
 // The program starts here: a sky from `opening` on, moving at `pace`,
 // with `about` and `controls` under it.
-program() => skyApp(opening(), pace(), about, controls);
+void main() => showInPage(skyApp(opening(), pace(), about, controls));
 
 // The day the sky opens on, from 1800 to 2050, and how many days pass in a second.
 opening() => Names.day(2027, 1, 1);

@@ -5,8 +5,8 @@ from ferroviews import button, content, margin, onClick, spacing, stackPanel, te
 
 
 # The program starts here: a count from 0, drawn by `view`, and changed by `respond` at each click.
-def program():
-    return counterApp(0, view, respond)
+def main():
+    return showInPage(counterApp(0, view, respond))
 
 
 @union

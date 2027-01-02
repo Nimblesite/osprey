@@ -4,10 +4,10 @@ const { openPlayground, runOnFerroUi, accessibleApp, clickControl, expectNoProbl
 
 const SHARED = ["Orrery", "SQLite database", "Counter app", "Hello", "Language tour", "Test with fakes", "Effects & match", "Call the page", "Call a library"];
 const SYNTAXES = {
-  ml: { file: "main.ospml", own: /^controls deck = Ui::column \[$/m, start: /^program \(\) = \w+ \(.+\)$/m },
-  dart: { file: "main.dart", own: /^controls\(deck\) => Ui\.column\(\[$/m, start: /^program\(\) => \w+\(.+\);$/m },
-  osp: { file: "main.osp", own: /^fn controls\(deck\) = Ui::column\(\[$/m, start: /^fn program\(\) = \w+\(.+\)$/m },
-  py: { file: "main.py", own: /^def controls\(deck\):$/m, start: /^def program\(\):\n    return \w+\(.+\)$/m },
+  ml: { file: "main.ospml", own: /^controls deck = Ui::column \[$/m, start: /^main \(\) = showInPage \(.+\)$/m },
+  dart: { file: "main.dart", own: /^controls\(deck\) => Ui\.column\(\[$/m, start: /^void main\(\) => showInPage\(.+\);$/m },
+  osp: { file: "main.osp", own: /^fn controls\(deck\) = Ui::column\(\[$/m, start: /^fn main\(\) = showInPage\(.+\)$/m },
+  py: { file: "main.py", own: /^def controls\(deck\):$/m, start: /^def main\(\):\n    return showInPage\(.+\)$/m },
 };
 
 const choose = (page, name) => page.locator("#presets").getByRole("button", { name, exact: true }).click();
@@ -32,13 +32,13 @@ async function printed(page, name, text, place = "#output-text") {
   await expect(page.locator(place), name).toContainText(text, { timeout: scaledTimeout(30_000) });
 }
 
-/** The code on show is where the open app starts: without its `program`, nothing compiles. */
+/** The code on show is where the open app starts: without its `main`, no app starts. */
 async function expectStartsIn(page, file, start) {
   await expectSource(page, start);
   await typeSource(page, (await editorValue(page)).replace(start, ""));
   await page.locator("#btn-run").click();
-  await expect(page.locator("#banner")).toHaveText(`Compilation failed for ${file}.`, { timeout: scaledTimeout(60_000) });
-  await expect(page.locator("#output-text")).toContainText("program");
+  await expect(page.locator("#ferroui-status")).toHaveText("This program drew nothing. What it printed is in the Output tab.", { timeout: scaledTimeout(60_000) });
+  await expect(page.locator("#ferroui-host iframe"), "no app starts").toHaveCount(0);
 }
 
 for (const [syntax, { file, own, start }] of Object.entries(SYNTAXES)) {

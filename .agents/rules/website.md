@@ -12,6 +12,7 @@ Read [docs.md](docs.md) too. ❌ = never, do not. 🗑 = delete. → = then.
 
 🎯 Facts match the latest release: check against code and `osprey --help`, ❌ memory. Unshipped → mark `🚧 not released yet`  
 🧪 Examples use current syntax, run on the released compiler in each flavor shown, and print the output shown  
+🚪 Every playground example has its entry point (`main`, Clojure `-main`) in the code on show, in every flavor, ❌ in a hidden file ([PLAYGROUND-ENTRY-POINT])  
 ✂ Keep docs tight: 🗑 fluff, repetition, hedges, stale pages on sight  
 🔍 Before writing a page, use Playwright on [Google Trends](https://trends.google.com/trends/explore) to compare its topic's terms. Put the winners people really search for in title, H1, description, first paragraph and URL of new pages. ❌ Keyword stuffing  
 🤐 ❌ Mention Google Trends, search volume, keywords or SEO in any page or post  

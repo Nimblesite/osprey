@@ -329,7 +329,29 @@ exported functions keep state between host calls (Osprey Native's resident
 sessions use this). This does not relax
 [MODULES-STATE-TOPLEVEL](#forbidden-top-level-state-modules-state-toplevel)
 anywhere else: a `mut` in any other source's namespace scope, or directly in a
-plain module, remains an error.
+plain module, remains an error. The one exception is the host the manifest names
+([MODULES-HOST-SOURCE](#host-source-modules-host-source)).
+
+#### Host Source `[MODULES-HOST-SOURCE]`
+
+`[project].host` names one source besides the entry whose file scope may hold
+handler-owned cells, under the rules of the entry's. An application whose host
+calls back after `main` returns, as a web page does, then keeps its state in the
+host's file, and `main` stands in the application's own.
+
+```toml
+[project]
+entry = "main.ospml"
+host = "host.ospml"
+```
+
+- The host gains cells and nothing else: `main` and executable top-level statements stay in the entry.
+- Only the host's own handler arms assign its cells. The entry cannot, and no third source may hold any.
+- The cells are declared ahead of every function, like the entry's, and run their initializers before `main`.
+- A cell keeps its own name in the program, so the entry and the host cannot each declare one of the same name.
+- A host that names no source of the project is an error.
+
+It is implemented in `osprey-project/src/collect.rs` and `resolve.rs`, and pinned by `osprey-project/tests/project_suite/host_cells.rs`.
 
 Three programs are rejected, because each would otherwise read storage that
 holds no bound value or the wrong one:

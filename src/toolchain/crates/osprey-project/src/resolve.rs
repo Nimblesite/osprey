@@ -438,12 +438,26 @@ impl Resolver<'_> {
             return;
         }
         if matches!(statement, Stmt::Let { mutable: true, .. })
-            && context.source == self.entry_source
+            && self.holds_cells(context.source)
             && context.module.is_empty()
         {
             let mut rewritten = statement.clone();
-            self.rewrite_entry_statement(&mut rewritten, context);
+            self.rewrite_cell(&mut rewritten, context);
             self.entry_prologue.push(rewritten);
+        }
+    }
+
+    /// Whether the file scope of `source` may hold cells ([MODULES-FILE-SCOPE-BINDING]).
+    pub(crate) fn holds_cells(&self, source: usize) -> bool {
+        self.graph.cell_sources.contains(&Some(source))
+    }
+
+    /// The host's cells are no locals of the entry, whose statements may not assign them.
+    fn rewrite_cell(&mut self, statement: &mut Stmt, context: &Context) {
+        if context.source == self.entry_source {
+            self.rewrite_entry_statement(statement, context);
+        } else {
+            self.rewrite_local_statement(statement, context, &mut Locals::default());
         }
     }
 

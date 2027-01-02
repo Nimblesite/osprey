@@ -1,4 +1,4 @@
-// [FERROUI-WASM-NATIVE] Osprey Native in a web page: runs the `program` of main.ospml on FerroUI's browser library. Each
+// [FERROUI-WASM-NATIVE] Osprey Native in a web page: the `main` of main.ospml hands its application to `showInPage`, which runs it on FerroUI's browser library. Each
 // view is written as one FerroUI frame, scenes by painter.ospml and every other control by @osprey/ferroui-native. FerroUI's
 // callbacks only record what happened, since a C callback must terminate ([ERR-DEADLINE]); the page then calls
 // `osprey_web_dispatch`, which answers.
@@ -6,6 +6,7 @@ namespace app
 
 import ferro::Ferro
 import ferro::Nodes
+import orrery::App
 import orrery::Voyage
 import painter::Painter
 import ui::Hosting
@@ -26,10 +27,12 @@ type Heard =
 
 (** The cells below: the surface, how the frame drawn last answers, what waits for an answer, and the frames drawn. *)
 effect Cells
+    run : ui::Program<orrery::Store, orrery::Act> => Unit
     hold : ui::Surface<orrery::Store, orrery::Act> => Unit
     route : (Heard -> int) => Unit
     queue : List<Heard> => Unit
 
+mut running = App::program ()
 mut held = Surfaces::idle (Voyage::start 0.0)
 mut answer = unheard
 mut pending = []
@@ -131,8 +134,7 @@ stepped work =
 
 shown surface =
     store = surface.surfaceSession.sessionStore
-    application = program ()
-    match page (application.programRender (store, store, [], []), application.programTheme store)
+    match page (running.programRender (store, store, [], []), running.programTheme store)
         Error problem => refused problem
         Success issued => kept (surface, issued)
 
@@ -150,6 +152,7 @@ counted () =
 
 kept (surface, issued) =
     handle Cells
+        run next => running := next
         hold next => held := next
         route next => answer := next
         queue next => pending := next
@@ -175,10 +178,11 @@ meant (issued, heard) = match heard
 
 answered (issued, heard) = match meant (issued, heard)
     Error problem => refused problem
-    Success message => shown (stepped (\() => Surfaces::deliver (held, program (), 0, message)))
+    Success message => shown (stepped (\() => Surfaces::deliver (held, running, 0, message)))
 
 queued events =
     handle Cells
+        run next => running := next
         hold next => held := next
         route next => answer := next
         queue next => pending := next
@@ -205,7 +209,7 @@ faultless attempt = match attempt
     Success code => code
     Error fault => refused "arithmetic fault ${toString fault.kind}"
 
-opened () = shown (stepped (\() => Hosting::opened (held, program (), 0, 0, "web", "", true)))
+opened () = shown (stepped (\() => Hosting::opened (held, running, 0, 0, "web", "", true)))
 
 // Tag 0 is FerroUI's start; every other event goes to the frame drawn last.
 settled heard = match heard
@@ -227,4 +231,12 @@ osprey_web_dispatch (_ : string) =
     queued []
     foldList (heard, 0, \(_, event) => faultless (try (settled event)))
 
-main () = ferroui::run (ferroui::ferro_frame_dispatcher delivered)
+(** Runs `application` in the page: FerroUI starts, and every event of the page goes to `delivered`. *)
+showInPage application =
+    handle Cells
+        run next => running := next
+        hold next => held := next
+        route next => answer := next
+        queue next => pending := next
+    perform Cells.run application
+    ferroui::run (ferroui::ferro_frame_dispatcher delivered)
