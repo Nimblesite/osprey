@@ -109,10 +109,6 @@
         {
           "text": "Packages",
           "url": "/docs/package-manager/"
-        },
-        {
-          "text": "WebAssembly demo",
-          "url": "/wasm/"
         }
       ]
     },

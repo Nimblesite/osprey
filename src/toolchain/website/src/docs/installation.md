@@ -213,7 +213,7 @@ Native macOS and Linux programs default to tracing GC. Windows and programs with
   `OSPREY_CC`.
 - **WebAssembly build can't find `wasm-ld`** — install `lld` (`brew install lld`
   on macOS, your distro's `lld` package on Linux). See the
-  [WebAssembly studio](/wasm/) to try Wasm in the browser.
+  [playground](/playground/) to try Wasm in the browser.
 
 ## Run Osprey online
 

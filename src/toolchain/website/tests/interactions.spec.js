@@ -1,5 +1,36 @@
 const { test, expect, paintedColours, openInstallation, scaledTimeout } = require("./helpers");
 
+// The buttons are the queries the Osprey program printed, in its order.
+async function queriesOfTheProgram(database) {
+  const sql = database.getByLabel("SQL query");
+  await expect(database.locator(".database-queries button")).toHaveText(["Revenue by region", "Top products by revenue", "Order grade mix", "Biggest orders"]);
+  await expect(sql).toHaveValue(/^SELECT region, SUM\(qty \* price\) AS revenue/);
+  await database.getByRole("button", { name: "Order grade mix" }).click();
+  await expect(database.locator(".database-table th")).toHaveText(["grade", "orders", "revenue"]);
+  await expect(database.locator(".database-table tbody tr")).toHaveCount(3);
+  await expect(database.locator(".database-table")).toContainText("Premium");
+  await expect(database.locator(".database-table table")).toBeVisible();
+  await expect(database.locator(".database-editor .token.keyword").first()).toBeVisible();
+  await expect(sql, "the plain text never covers its coloured copy").toHaveCSS("color", "rgba(0, 0, 0, 0)");
+}
+
+// The program is beside its database, and a row the reader adds is found by the next query.
+async function sourceAndOwnRows(page, database) {
+  await expect(page.locator("#editor")).toBeVisible();
+  await expect(page.locator("#editor .view-line span[class^=mtk]").first()).toBeVisible();
+  const query = async (sql) => {
+    await database.getByLabel("SQL query").fill(sql);
+    await database.getByRole("button", { name: "Run query" }).click();
+  };
+  await query("INSERT INTO sales VALUES (9, 'TestBrew', 'North', 1, 14);");
+  await expect(database.getByRole("status")).toHaveText("Done. 1 changed.");
+  await expect(database.locator(".database-totals tr", { hasText: "order count" }).locator("td")).toHaveText(["order count", "8", "9"]);
+  await expect(database.locator(".database-totals")).toContainText("Rows you change here change only in SQLite.");
+  await query("SELECT product FROM sales WHERE product = 'TestBrew';");
+  await expect(database.locator(".database-table")).toContainText("TestBrew");
+  await expect(database.getByRole("status")).toHaveText("1 row");
+}
+
 test.describe("desktop interactions", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -114,50 +145,22 @@ test.describe("desktop interactions", () => {
 
   test("wasm demo seeds a browser SQLite db and runs queries", async ({ page }) => {
     await page.route("https://cdn.jsdelivr.net/**", (route) => route.abort());
-    for (const asset of ["/wasm/wasi-shim.mjs", "/wasm/studio.osp", "/wasm/build/studio.osp.wasm"]) {
+    for (const asset of ["/wasm/wasi-shim.mjs", "/playground/samples/studio.osp", "/wasm/build/osprey-browser.wasm"]) {
       const res = await page.request.get(asset);
       expect(res.status(), `${asset} status`).toBe(200);
     }
-
+    // The old page's address opens the example: the Osprey program ran, SQLite loaded, and the database is seeded.
     await page.goto("/wasm/");
-    // The Osprey module ran, sql.js loaded, and the DB is seeded.
-    await expect(page.locator("#banner.ok")).toContainText("Database ready", { timeout: scaledTimeout(20_000) });
-    // The banner reports the totals the Osprey module computed, and SQLite recomputed every one.
-    for (const phrase of ["8 orders", "42 units", "revenue 483", "FLAGSHIP", "4 premium", "SQLite recomputed all four and agrees"]) {
-      await expect(page.locator("#banner")).toContainText(phrase);
+    await page.getByRole("button", { name: "Run", exact: true }).click();
+    const database = page.locator(".database");
+    await expect(database.locator(".database-totals")).toContainText("SQLite gets the same totals.", { timeout: scaledTimeout(60_000) });
+    for (const [total, osprey, sqlite] of [["order count", "8", "8"], ["total units", "42", "42"], ["total revenue", "483", "483"], ["revenue tier", "FLAGSHIP", "–"], ["premium orders", "4", "4"]]) {
+      await expect(database.locator(".database-totals tr", { hasText: total }).locator("td")).toHaveText([total, osprey, sqlite]);
     }
-    await expect(page.locator("h1")).toHaveText("Osprey in your browser");
-    // The presets are the analytics queries the Osprey module emitted, in its order.
-    await expect(page.locator("#presets .preset")).toHaveText(["Revenue by region", "Top products by revenue", "Order grade mix", "Biggest orders"]);
-    await expect(page.locator("#sql")).toHaveValue(/^SELECT region, SUM\(qty \* price\) AS revenue/);
-    await page.locator("#presets .preset", { hasText: "Order grade mix" }).click();
-    await expect(page.locator("#sql-result table.data th")).toHaveText(["grade", "orders", "revenue"]);
-    await expect(page.locator("#sql-result table.data tbody tr")).toHaveCount(3);
-    await expect(page.locator("#sql-result")).toContainText("Premium");
-
-    // The "Write a query" tab is active by default: the query auto-ran, rendered
-    // a result table, and the SQL editor overlay is highlighted.
-    await expect(page.locator("#tab-query")).toHaveClass(/is-active/);
-    await expect(page.locator("#sql-result table.data")).toBeVisible();
-    await expect(page.locator("#sql-hl .token.keyword").first()).toBeVisible();
-    await expect(page.locator("#sql"), "the plain text never covers its coloured copy").toHaveCSS("color", "rgba(0, 0, 0, 0)");
-
-    // The Source tab reveals the highlighted Osprey program.
-    await page.click("#tab-source");
-    await expect(page.locator("#panel-source")).toBeVisible();
-    await expect(page.locator("#src-code .token.keyword").first()).toBeVisible();
-
-    // The Add-data tab: inserting a row and re-querying reflects the new data.
-    await page.click("#tab-add");
-    await expect(page.locator("#panel-add")).toBeVisible();
-    await page.fill('#add-form input[name="product"]', "TestBrew");
-    await page.click("#add-form button[type=submit]");
-    await expect(page.locator("#add-status.ok")).toContainText("TestBrew");
-
-    await page.click("#tab-query");
-    await page.fill("#sql", "SELECT product FROM sales WHERE product = 'TestBrew';");
-    await page.click("#run-sql");
-    await expect(page.locator("#sql-result")).toContainText("TestBrew");
+    await expect(page.locator("h1")).toHaveText("Osprey Playground");
+    await queriesOfTheProgram(database);
+    await expect(page.locator("#tab-ferroui")).toHaveAttribute("aria-selected", "true");
+    await sourceAndOwnRows(page, database);
   });
 
   test("prose page headings track scrolling in their own outline", async ({ page }) => {

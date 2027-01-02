@@ -1,19 +1,4 @@
-// Osprey -> WebAssembly demo. [WASM-TARGET]
-//
-// Build:  osprey src/osprey/examples/wasm/hello.osp --target=wasm32 --compile
-//         (or `make -C src/toolchain/website wasm`, which drops hello.wasm in src/osprey/examples/wasm/build/)
-// Run:    wasmtime hello.wasm        # or `osprey hello.osp --target=wasm32 --run`
-//         make -C src/toolchain/website wasm-serve            # serves index.html + opens the browser
-//
-// One screen, the wasm-safe heart of the language: algebraic effects (the same
-// pure logic run in two different worlds), union types + exhaustive pattern
-// matching, Hindley-Milner inference (no annotations), functional pipelines,
-// persistent List/Map, recursion, string interpolation. Everything here links
-// the portable wasm32 runtime subset (strings, lists, maps, effects) -- no
-// fibers, sockets, or syscalls. The finale pins [WASM-TARGET-WIDTH]:
-// `length`/concat route through osp_strlen (i64 on every
-// target) and the large product formats via %lld (a plain %ld truncates on
-// wasm32, where `long` is 32-bit).
+// A tour of Osprey: effects, union types, pipelines, lists and maps. Press Run, then change a line and run it again.
 
 // ── algebraic effects ── meaning chosen by the handler, not the call site ──
 effect Console {
@@ -96,9 +81,9 @@ let big      = 2 * 1500000000
 print("OSPREY -> WebAssembly  ::  language tour
 ======================================
 effects  same logic, two worlds
-  World A (real, stateful handler):")
+  World A (real ledger):")
 let real = realWorld()
-print("  World B (mock, frozen ledger):")
+print("  World B (mock ledger):")
 let mock = dryRun()
 "  -> realWorld returned ${real}, dryRun returned ${mock}
 --------------------------------------

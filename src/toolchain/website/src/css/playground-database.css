@@ -1,0 +1,21 @@
+/* The playground's "SQLite database" example, in its App tab (js/playground-database.js). */
+.ferroui-host:has(> .database) { overflow: auto; background: #1e1e1e; }
+.database { display: grid; gap: 12px; padding: 16px; color: #d4d4d4; }
+.database > * { min-width: 0; }
+.database-queries, .database-run { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.playground .database-queries button { background: #37373b; }
+.playground .database-queries button:hover { background: #48484e; }
+.database-editor { position: relative; height: 132px; border: 1px solid #444; border-radius: 4px; background: #11181e; }
+.database-editor > :is(pre, textarea) { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 10px 12px; border: 0; background: transparent; font: 13px/1.5 Consolas, Monaco, monospace; white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; }
+.database-editor > pre { pointer-events: none; }
+.database-editor code { font: inherit; white-space: inherit; }
+.database-editor > textarea { resize: none; color: transparent; caret-color: #fff; }
+.database-status { margin: 0; color: #7cb992; font-size: 13px; overflow-wrap: anywhere; }
+.database-status.err { color: #ff8080; }
+.database-table { overflow-x: auto; }
+.database table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.database :is(th, td) { padding: 6px 10px; border-bottom: 1px solid #3a3a3d; text-align: left; }
+.database th { color: #b4b9be; font-weight: 600; }
+.database td.num { font-variant-numeric: tabular-nums; }
+.database-totals h3 { margin: 8px 0 4px; font-size: 14px; }
+.database-totals p { margin: 8px 0 0; color: #b4b9be; font-size: 13px; }

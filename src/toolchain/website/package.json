@@ -14,7 +14,7 @@
     "generate-docs": "bash scripts/generate-docs.sh && npm run add-ml-twins",
     "add-ml-twins": "python3 scripts/add-ml-twins.py",
     "build:wasm": "cd ../../.. && make -C src/toolchain/website wasm-site",
-    "clean": "rm -rf _site",
+    "clean": "rm -rf \"${SITE_DIR:-_site}\"",
     "pretest": "make -C ../../.. _runtime && make wasm-site && npm run build",
     "test": "playwright test",
     "test:e2e": "npm test --",

@@ -355,3 +355,21 @@ test("the playground still edits and runs when Monaco cannot load", async ({ pag
   await page.locator("#btn-run").click();
   await expect(page.locator("#output-text")).toHaveText(/^plain/, { timeout: scaledTimeout(30_000) });
 });
+
+test("an address that names the database example opens it, runs it, and Reset leads back to Orrery @safari", async ({ page }) => {
+  await page.goto("/playground/#example/sqlite");
+  const view = page.locator("#ferroui-host .database");
+  await expect(view.locator(".database-totals")).toContainText("SQLite gets the same totals.", { timeout: scaledTimeout(60_000) });
+  await expect(page.locator('#presets [aria-pressed="true"]')).toHaveText("SQLite database");
+  await expectSource(page, /Sales in a database/);
+  await expect(page.locator("#spinner")).toBeHidden();
+  await typeSource(page, 'print "::OSPREY-STUDIO|1\\n::DDL\\nnonsense"\n');
+  await page.locator("#btn-run").click();
+  await expect(page.locator("#ferroui-host").getByRole("alert")).toContainText("SQLite refused the program’s rows");
+  await typeSource(page, 'print "plain"\n');
+  await page.locator("#btn-run").click();
+  await expect(page.locator("#output-text")).toHaveText("plain");
+  await expect(view, "the next run closes the database").toHaveCount(0);
+  await page.locator("#btn-reset").click();
+  await expectSource(page, /Orrery: the real solar system/);
+});

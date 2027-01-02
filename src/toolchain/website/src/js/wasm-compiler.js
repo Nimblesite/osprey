@@ -3,6 +3,7 @@
 // executes WASI modules off-thread, runs `osprey_web` apps inside a bounded
 // guest worker, and mounts FerroUI on WebAssembly in #ferroui-host.
 import { NARROW, monacoEditor, plainEditor } from "/js/playground-editor.js";
+import { isDatabase } from "/js/playground-database.js";
 import { initSplitter } from "/js/splitter.js";
 import { FLAVORS } from "/js/wasm-compiler-presets.mjs";
 import { createCompilerRuntime } from "/js/wasm-compiler-runtime.mjs";
@@ -21,6 +22,8 @@ const FLAVOR_KEYS = Object.keys(FLAVORS);
 const DIAGNOSTIC = /^([^\s:]+):(\d+):(\d+): (.*)$/;
 /** What a syntax opens on, and what Reset brings back. */
 const starter = (flavor) => FLAVORS[flavor].presets[0];
+/** The example that the page's address names, as in /playground/#example/sqlite. */
+const linked = FLAVORS.ml.presets.find((preset) => preset.hash === location.hash);
 const state = {
   flavor: "ml",
   buffers: Object.fromEntries(FLAVOR_KEYS.map((key) => [key, starter(key).code ?? ""])),
@@ -46,6 +49,7 @@ let editor = plainEditor($("source-code"), edits);
 // A shared link opens the playground on its flavor and source: /playground/#<flavor>/<encoded source>.
 // The old playground's links carried Default-flavor source alone; a hash that does not decode opens nothing.
 function readHash() {
+  if (linked) return null;
   let text;
   try {
     text = decodeURIComponent(location.hash.slice(1));
@@ -80,8 +84,7 @@ function leaveProject(before, after) {
 }
 
 function writeHash() {
-  const link = `#${state.flavor}/${encodeURIComponent(editor.value())}`;
-  history.replaceState(null, "", link);
+  history.replaceState(null, "", `#${state.flavor}/${encodeURIComponent(editor.value())}`);
 }
 
 const filename = () => state.projects[state.flavor]?.entryPath ?? FLAVORS[state.flavor].filename;
@@ -310,11 +313,11 @@ function selectFlavor(nextFlavor) {
   showCode();
 }
 
-function showFlavor() {
+function showFlavor(opensOn = starter(state.flavor)) {
   for (const key of FLAVOR_KEYS) $(`flavor-${key}`).setAttribute("aria-pressed", String(key === state.flavor));
   renderPresets();
   showBuffer();
-  if (!state.buffers[state.flavor]) loadPreset(starter(state.flavor));
+  if (!state.buffers[state.flavor]) loadPreset(opensOn);
 }
 
 /** Opens the App tab, unless the page started this run by itself and the reader is at the code. */
@@ -337,12 +340,15 @@ async function mountsApp(result, filename, uiTarget) {
   return true;
 }
 
+async function showsDatabase(output) {
+  showApp("Loading SQLite…");
+  await runtime.showDatabase(output, $("ferroui-host"));
+  $("ferroui-status").textContent = "SQLite runs in this page, on the rows the program printed.";
+}
+
 async function handleRunResult(result, filename) {
   let stdout = "";
-  const onStdout = (chunk) => {
-    stdout += chunk;
-    setOutput(stdout);
-  };
+  const onStdout = (chunk) => setOutput(stdout += chunk);
   const uiTarget = {
     hostElement: $("ferroui-host"),
     stage: $("ferroui-stage"),
@@ -373,8 +379,9 @@ async function handleRunResult(result, filename) {
   }
   if (result.mode === "host" && await mountsApp(result, filename, uiTarget)) return;
   runtime.stopGuest("Switched to console run.");
-  selectTab("tab-output");
   setOutput(result.output || stdout || "(program produced no output)");
+  if (isDatabase(result.output ?? "")) await showsDatabase(result.output);
+  else selectTab("tab-output");
   const ran = result.runMs === undefined ? "" : `ran ${result.runMs.toFixed(1)} ms · `;
   setMetrics("ok", `compiled ${result.compileMs.toFixed(0)} ms · ${ran}${result.byteLength.toLocaleString()} B`);
   setBanner("ok", `Compiled and ran ${filename} in your browser.`);
@@ -449,7 +456,7 @@ async function boot() {
     state.flavor = shared.flavor;
     state.buffers[shared.flavor] = shared.code;
   }
-  showFlavor();
+  showFlavor(linked);
   // A shared link's program waits for Run: the reader has not seen it yet.
   if (!shared) state.opening = { stopped: false };
   else showCode();

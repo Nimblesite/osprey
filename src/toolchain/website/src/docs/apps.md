@@ -17,7 +17,7 @@ Osprey runs Perception’s audio engine, the Osprey package registry and GPT-2. 
 | [Web servers](#web-servers) | Native executables | The [package registry](https://packages.ospreylang.dev/) |
 | Command-line tools | Native executables | [`osprey-pkg`](/docs/package-manager/), the package manager |
 | [AI models](#ai-and-machine-learning) | CPU, or GPU through Metal or OpenCL | [GPT-2](https://github.com/Nimblesite/osprey-ai/tree/main/src/osprey/examples/llms/gpt2) |
-| [Browser programs](#webassembly) | Any modern browser | The [WebAssembly demo](/wasm/) |
+| [Browser programs](#webassembly) | Any modern browser | The [playground](/playground/) |
 
 ## Desktop and mobile apps: Osprey Native
 

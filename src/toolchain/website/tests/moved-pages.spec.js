@@ -9,8 +9,16 @@ const { test, expect, SITE, builtPages, expectSource } = require("./helpers");
 const REDIRECTS = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../src/_data/redirects.json"), "utf8"));
 const internal = REDIRECTS.filter(({ to }) => to.startsWith("/"));
 
+async function expectArrival(page, { from, to }) {
+  await page.goto(from);
+  const [pathname, anchor] = to.split("#");
+  await expect.poll(() => new URL(page.url()).pathname, { message: from }).toBe(pathname);
+  if (anchor === "example/sqlite") await expect(page.locator('#presets [aria-pressed="true"]'), from).toHaveText("SQLite database");
+  else if (anchor) await expect(page.locator(`[id="${anchor}"]`), `${from} → #${anchor}`).toHaveCount(1);
+  await expect(page.locator("h1")).not.toHaveText(/has moved/);
+}
 test("every moved page redirects to a page that exists", async ({ page }) => {
-  expect(REDIRECTS.length).toBeGreaterThanOrEqual(59);
+  expect(REDIRECTS.length).toBeGreaterThanOrEqual(60);
   expect(new Set(REDIRECTS.map(({ from }) => from)).size).toBe(REDIRECTS.length);
   for (const { from, to, title } of REDIRECTS) {
     expect(from, from).toMatch(/^\/[A-Za-z0-9_/-]*\/$/);
@@ -23,13 +31,7 @@ test("every moved page redirects to a page that exists", async ({ page }) => {
     expect(html, from).toContain(`<h1>${title} has moved</h1>`);
     expect(html, from).toContain(`<a href="${to}">`);
   }
-  for (const { from, to } of internal) {
-    await page.goto(from);
-    const [pathname, anchor] = to.split("#");
-    await expect.poll(() => new URL(page.url()).pathname, { message: from }).toBe(pathname);
-    if (anchor) await expect(page.locator(`[id="${anchor}"]`), `${from} → #${anchor}`).toHaveCount(1);
-    await expect(page.locator("h1")).not.toHaveText(/has moved/);
-  }
+  for (const redirect of internal) await expectArrival(page, redirect);
 });
 
 test("no built page or navigation links to a moved URL", () => {

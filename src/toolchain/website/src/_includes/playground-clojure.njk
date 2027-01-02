@@ -1,5 +1,11 @@
 {% set strong %}<p><strong>Osprey is strongly typed, and Clojure does not change that:</strong> adding text to a number is an error, and the text is never turned into a number. Underneath, Osprey <a href="/docs/clojure/#strong-types-and-pattern-matching">matches on the type and structure of values</a>, which Clojure has no <code>match</code> for.</p>{% endset %}
 {% set examples = [
+  ["SQLite database",
+   "<strong>Sales that you can query.</strong> The program prints a schema, eight sales and its own totals. This page loads them into <a href=\"https://github.com/sql-js/sql.js\">SQLite</a>, which works the totals out again beside Osprey's.",
+   "change a quantity or a price in the code and press Run, or write your own SQL in the App tab."],
+  ["Language tour",
+   "<strong>Functions, collections and pipelines in one program.</strong> The same <code>account</code> runs against a real ledger and a pretend one, because its caller passes in the functions that answer it.",
+   "change the amounts in <code>account</code> and press Run to see both ledgers answer."],
   ["Hello",
    "<strong>The smallest program.</strong> It puts a value and a sum into a text and prints it. Osprey compiles it to WebAssembly in this page, and nothing is sent to a server.",
    "write your own text or sum and press Run."],

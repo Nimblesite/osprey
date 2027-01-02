@@ -5,7 +5,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const PORT = Number(process.argv[2] || process.env.PW_PORT || 0);
-const ROOT = path.join(__dirname, "..", "_site");
+// SITE_DIR: another build folder, so a test run never rebuilds the one `make website` is serving.
+const ROOT = path.resolve(__dirname, "..", process.env.SITE_DIR || "_site");
 
 const TYPES = {
   ".html": "text/html; charset=utf-8",

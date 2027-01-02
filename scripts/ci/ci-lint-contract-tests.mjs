@@ -39,7 +39,8 @@ test('WASM tests use only their toolchain and retain every acceptance step', () 
   const wasm = job('test-wasm', ciFile)
   assert.doesNotMatch(wasm, /setup-osprey-compiler|libc6-dbg|lldb/)
   for (const step of [/install-tools\.sh compiler wasm\n/, /timeout-minutes: 6/, /name: osprey-build/,
-    /make _runtime_wasm/, /wasm-validate .*hello\.wasm/, /for flavor in osp ospml/, /wasm-browser-smoke\.mjs/,
+    /make _runtime_wasm/, /for sample in \{hello,studio\}\.\{osp,ospml,dart,py,clj\}; do\n/, /osprey "src\/osprey\/examples\/wasm\/\$sample" --target=wasm32 --compile -o "\$module"\n/,
+    /wasm-validate "\$module"\n/, /wasm-smoke\.mjs "\$module" "\$expected"\n/, /wasm-browser-smoke\.mjs "\$module" "\$expected"\n/,
     /make _test_wasm_goldens/]) assert.match(wasm, step)
   const doctests = job('test-wasm-doctests', ciFile)
   for (const step of [/timeout-minutes: 6/, /\*install-wasm-toolchain/, /\*download-osprey-build/,

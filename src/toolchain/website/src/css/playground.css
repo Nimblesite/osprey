@@ -33,7 +33,7 @@ body:has(.playground) .site-footer { display: none; }
 @media (min-width: 769px) { @container (max-width: 620px) { .playground-status { flex: none; margin-left: auto; width: 16px; } .playground .flavor-toggle button { padding-inline: 8px; } } }
 
 .playground-files { padding-block: 8px; background: #252526; font-size: 12px; }
-#presets { flex: 1; display: flex; gap: 5px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+#presets { flex: 1; display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; }
 .playground .playground-files button { flex: none; padding: 5px 8px; border-radius: 999px; background: transparent; color: #b4b9be; font-size: 12px; transition: background 0.15s, color 0.15s; }
 .playground #presets button { padding-inline: 10px; background: #37373b; color: #dcdcdc; font-weight: 500; }
 .playground .playground-files button:hover { background: #48484e; color: #fff; }
@@ -111,6 +111,7 @@ body:has(.playground) .site-footer { display: none; }
   #source-filename { display: none; }
   .playground button, .playground .flavor-toggle button, .playground .playground-files button { min-height: 44px; }
   .flavor-toggle { flex: 1 0 100%; }
+  #presets { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .flavor-toggle button { flex: 1; }
   .playground .view-tabs { margin: -4px 0 -5px -8px; }
   .compiler-output { padding: 10px; }

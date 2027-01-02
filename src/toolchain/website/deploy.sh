@@ -26,7 +26,7 @@ if [ ! -d "node_modules" ]; then
     npm install
 fi
 
-# Build the WebAssembly demo assets that the /wasm/ site page publishes.
+# Build the WebAssembly files that the playground runs.
 echo "🧱 Building WebAssembly demo assets..."
 (cd ../../.. && make -C src/toolchain/website wasm-site)
 

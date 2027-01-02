@@ -1626,23 +1626,13 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p src/osprey/examples/wasm/build
-          target/release/osprey src/osprey/examples/wasm/hello.osp --target=wasm32 \
-            --compile -o src/osprey/examples/wasm/build/hello.wasm
-          wasm-validate src/osprey/examples/wasm/build/hello.wasm
-          node scripts/wasm/wasm-smoke.mjs src/osprey/examples/wasm/build/hello.wasm src/osprey/examples/wasm/hello.expectedoutput
-          node scripts/wasm/wasm-browser-smoke.mjs src/osprey/examples/wasm/build/hello.wasm src/osprey/examples/wasm/hello.expectedoutput
-
-      # Both source flavors compile to portable WASI modules and must produce
-      # the same committed manifest under Node and the browser WASI shim.
-      - name: WebAssembly Data Studio suite (Default + ML)
-        run: |
-          set -euo pipefail
-          for flavor in osp ospml; do
-            target/release/osprey "src/osprey/examples/wasm/studio.$flavor" --target=wasm32 \
-              --compile -o "src/osprey/examples/wasm/build/studio.$flavor.wasm"
-            wasm-validate "src/osprey/examples/wasm/build/studio.$flavor.wasm"
-            node scripts/wasm/wasm-smoke.mjs "src/osprey/examples/wasm/build/studio.$flavor.wasm" src/osprey/examples/wasm/studio.expectedoutput
-            node scripts/wasm/wasm-browser-smoke.mjs "src/osprey/examples/wasm/build/studio.$flavor.wasm" src/osprey/examples/wasm/studio.expectedoutput
+          # [WASM-BROWSER-COMPILER] Each playground sample prints the same output in every syntax, under WASI and the browser shim.
+          for sample in {hello,studio}.{osp,ospml,dart,py,clj}; do
+            module="src/osprey/examples/wasm/build/$sample.wasm" expected="src/osprey/examples/wasm/${sample%%.*}.expectedoutput"
+            target/release/osprey "src/osprey/examples/wasm/$sample" --target=wasm32 --compile -o "$module"
+            wasm-validate "$module"
+            node scripts/wasm/wasm-smoke.mjs "$module" "$expected"
+            node scripts/wasm/wasm-browser-smoke.mjs "$module" "$expected"
           done
 
       - name: WebAssembly differential — whole src/osprey/tests/ corpus vs the native goldens

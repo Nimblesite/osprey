@@ -102,7 +102,7 @@ test.describe("documentation sub-page navigation", () => {
   test("the applications page shows every product with its film, website and source", async ({ page }) => {
     const nav = await openDesktopSection(page, "/docs/apps/", "Build applications");
     await expect(nav.getByRole("link", { name: "What runs on Osprey", exact: true })).toHaveAttribute("aria-current", "page");
-    await expectLinks(page, ["https://ospreynative.dev/", "https://perceptionsynth.studio/", "/docs/package-manager/", "/wasm/", "/playground/", "/docs/tutorials/express-typescript/", "/docs/python/#local-llms"]);
+    await expectLinks(page, ["https://ospreynative.dev/", "https://perceptionsynth.studio/", "/docs/package-manager/", "/playground/", "/docs/tutorials/express-typescript/", "/docs/python/#local-llms"]);
     await expectMovedProducts(page);
     await expectNoSidewaysScroll(page);
     const examples = page.locator('.prose a.btn-primary[href="/docs/examples/"]');
@@ -296,7 +296,7 @@ const DOC_LINKS = require("../src/_data/navigation.json").docs.flatMap((section)
 const DOC_PAGES = DOC_LINKS.filter((url) => url.startsWith("/"));
 // Full-screen tools in the documentation menu use their own page layout; on a
 // phone they reach the documentation through the site menu's Docs link.
-const STANDALONE = ["/wasm/", "/playground/"];
+const STANDALONE = ["/playground/"];
 const SECTION_LINKS = ".docs-nav-section > .docs-nav-list > li > a";
 // WebKit runs one page of each layout (the first page of every section, and the wide benchmarks
 // layout); Chromium runs every page. Every menu page uses one of those two layouts.
@@ -449,7 +449,6 @@ test.describe("versioned stylesheets and scripts", () => {
       if (url.origin !== new URL(base).origin || !LOCAL.test(url.pathname + url.search) || seen.has(url.href)) continue;
       seen.add(url.href);
       const response = await request.get(url.href);
-      if (url.pathname === "/wasm/build/flutter-counter.json" && response.status() === 404) continue;
       expect(response.ok(), `${url.pathname} is served`).toBe(true);
       const body = await response.body();
       expect(url.search, `${url.pathname} carries a content version`).toBe(`?v=${sha(body)}`);

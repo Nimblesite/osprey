@@ -11,8 +11,8 @@ import Prism from "prismjs";
 import "prismjs/components/prism-python.js";
 import { DateTime } from "luxon";
 import { renderToString as renderTypeDiagram } from "typediagram-core";
-// Shared by the syntaxhighlight plugin, the transform below, and the browser
-// studio page — one grammar, one colour scheme for the language.
+// Shared by the syntaxhighlight plugin, the transform below, and the
+// playground — one grammar, one colour scheme for the language.
 import { ospreyGrammar, ospreyMlGrammar } from "./src/js/osprey-grammar.mjs";
 import videos from "./lib/videos.mjs";
 import {
@@ -303,14 +303,7 @@ export default function (eleventyConfig) {
   // Browsers ask for /favicon.ico whatever the page links.
   eleventyConfig.addPassthroughCopy("src/favicon.ico");
   copyBrowserLibraries(eleventyConfig);
-  // Publish WebAssembly demo assets for the native /wasm/ page. The deploy
-  // pipeline runs `make -C src/toolchain/website wasm-site` first so generated binaries land here.
-  eleventyConfig.addPassthroughCopy({
-    "../../osprey/examples/wasm/build/studio.osp.wasm": "wasm/build/studio.osp.wasm",
-  });
-  eleventyConfig.addPassthroughCopy({
-    "../../osprey/examples/wasm/build/studio.ospml.wasm": "wasm/build/studio.ospml.wasm",
-  });
+  // The playground's compiler and apps, which `make -C src/toolchain/website wasm-site` builds first.
   eleventyConfig.addPassthroughCopy({ "../../osprey/examples/wasm/wasi-shim.mjs": "wasm/wasi-shim.mjs" });
   for (const name of [
     "browser-compiler.mjs",
@@ -326,13 +319,17 @@ export default function (eleventyConfig) {
     if (!existsSync(source)) console.warn(`The playground is built without ${name}: run make -C src/toolchain/website wasm-site.`);
     eleventyConfig.addPassthroughCopy({ [source]: `wasm/${name}` });
   }
-  // The playground's "Install (tested)" presets are the install test itself, in each flavor.
+  // The playground's "Test with fakes" examples are the install test itself, in each flavor.
   for (const extension of ["ospml", "dart", "osp", "py"]) {
     const name = `install.test.${extension}`;
     eleventyConfig.addPassthroughCopy({ [`../../osprey/tests/effects/install/${name}`]: `playground/samples/${name}` });
   }
-  eleventyConfig.addPassthroughCopy({ "../../osprey/examples/wasm/studio.osp": "wasm/studio.osp" });
-  eleventyConfig.addPassthroughCopy({ "../../osprey/examples/wasm/studio.ospml": "wasm/studio.ospml" });
+  // Its database and its language tour, in every flavor.
+  for (const name of ["studio", "hello"]) {
+    for (const extension of ["ospml", "dart", "osp", "py", "clj"]) {
+      eleventyConfig.addPassthroughCopy({ [`../../osprey/examples/wasm/${name}.${extension}`]: `playground/samples/${name}.${extension}` });
+    }
+  }
 
   // [WEBSITE-ASSET-VERSIONS]: hash local CSS/JS/worker/Wasm URLs and write image-sitemap.xml.
   eleventyConfig.on("eleventy.after", async ({ directories }) => {

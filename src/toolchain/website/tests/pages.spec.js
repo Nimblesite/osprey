@@ -64,11 +64,9 @@ test("specifications separate the language from hosts, tools and applications", 
 });
 
 // A block is unhighlighted when it has no tokens or an ML `(* … *)` comment
-// outside a comment token. The /wasm/ studio fills #src-code at runtime; the
-// browser check below waits for its tokens.
+// outside a comment token.
 const unhighlightedBlocks = (file) =>
   [...fs.readFileSync(path.join(SITE, file), "utf8").matchAll(OSPREY_CODE)]
-    .filter(([, attributes, body]) => !attributes.includes('id="src-code"'))
     .filter(([, , body]) => !body.includes('class="token') || body.replace(COMMENT_TOKEN, "").replace(/<[^>]+>/g, "").includes("(*"))
     .map(([, , body]) => `${file}: ${body.slice(0, 60)}`);
 

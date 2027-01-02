@@ -1,12 +1,13 @@
 ---
 layout: layouts/base.njk
 title: "Osprey Playground: write, compile and run Osprey online"
-description: "Write, compile and run Osprey online, in ML, Dart, Default or Python syntax. The Osprey compiler runs as WebAssembly on your machine: no install and no server."
+description: "Write, compile and run Osprey online, in ML, Dart, Default, Python or Clojure syntax. The Osprey compiler runs as WebAssembly on your machine: no install and no server."
 permalink: /playground/
 date: "git Last Modified"
 ---
 
 <link rel="stylesheet" href="/css/playground.css">
+<link rel="stylesheet" href="/css/playground-database.css">
 
 <section class="playground">
   <h1 class="sr-only">Osprey Playground</h1>
@@ -35,6 +36,10 @@ date: "git Last Modified"
           <p><strong>Change it:</strong> set <code>opening</code> to your birthday, or <code>pace</code> to 365, and press Run.</p>
           <p><strong>Use other libraries:</strong> open Counter app to see FerroUI without Osprey Native. Outside the browser, Osprey Native draws with each system's own controls, and <a href="/docs/package-manager/">the package manager</a> adds other libraries.</p>
         </section>
+        <section data-example="SQLite database" hidden>
+          <p><strong>Sales that you can query.</strong> The program prints a schema, eight sales and its own totals. This page loads them into <a href="https://github.com/sql-js/sql.js">SQLite</a>, which works the totals out again beside Osprey's.</p>
+          <p><strong>Change it:</strong> change a quantity or a price in the code and press Run, or write your own SQL in the App tab.</p>
+        </section>
         <section data-example="Counter app" hidden>
           <p><strong>A counter that calls a UI library directly.</strong> <code>view</code> lists FerroUI's elements for the current count. Each click sends a message to <code>respond</code>, which gives the next count, and the view is drawn again.</p>
           <p><strong>Change it:</strong> make <code>respond</code> add 10, or put a new title in <code>view</code>, and press Run.</p>
@@ -42,6 +47,10 @@ date: "git Last Modified"
         <section data-example="Hello" hidden>
           <p><strong>The smallest program.</strong> It puts a value and a sum into a text and prints it. Osprey compiles it to WebAssembly in this page, and nothing is sent to a server.</p>
           <p><strong>Change it:</strong> write your own text or sum between the quotes and press Run.</p>
+        </section>
+        <section data-example="Language tour" hidden>
+          <p><strong>Osprey's main features in one program.</strong> The same <code>account</code> runs against a real ledger and a pretend one, because its caller decides what each of its calls does. Then come types, pipelines, lists and maps.</p>
+          <p><strong>Change it:</strong> change the amounts in <code>account</code> and press Run to see both ledgers answer.</p>
         </section>
         <section data-example="Test with fakes" hidden>
           <p><strong>Test a package installer without a network or disk.</strong> The installer requests downloads and files through <a href="/docs/effects/">effects</a>. Each test supplies a fake.</p>
@@ -95,7 +104,7 @@ date: "git Last Modified"
   </div>
   <div class="playground-footer">
     <span id="banner" class="playground-message" role="status" aria-live="polite">Getting the compiler ready…</span>
-    <span><span id="source-filename">main.ospml</span> · <a href="/docs/flavors/">Syntaxes</a> · <a href="/wasm/">Database demo</a></span>
+    <span><span id="source-filename">main.ospml</span> · <a href="/docs/flavors/">Syntaxes</a></span>
   </div>
 </section>
 

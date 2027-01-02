@@ -1,22 +1,4 @@
-// Osprey Data Studio — the program behind the /wasm/ browser demo.
-// [WASM-TARGET] ML (layout) flavor. studio.osp is the Default twin; both emit
-// a byte-identical manifest (proven by the wasm differential harness).
-//
-// Compiled to wasm32-wasip1 and run in the browser, THIS module computes a
-// sales dataset, its schema, and its analytics queries, then prints them as a
-// delimited manifest. The page loads the schema + seed into sql.js (SQLite as
-// wasm) so visitors add rows and write SQL against a real in-browser database.
-//
-// Showcased, all linking the portable wasm32 runtime (strings, maps, effects):
-//   algebraic effects (the handler IS the database writer + accountant),
-//   union types + exhaustive match (grade classification, revenue tier),
-//   records (a Sale row as an effect payload), Hindley-Milner inference,
-//   persistent Map, string interpolation. No fibers, sockets, or syscalls.
-//
-// The ML surface reads the same program curried by default: `=` binds, `:=`
-// mutates, whitespace is application, blocks are layout. Multi-line SQL is
-// spelled with `\n` because the layout lexer ends a string at the newline —
-// the one place the two sources read differently.
+// Sales in a database. Press Run: the App tab loads these rows into SQLite, where you can query them.
 
 // ── domain ────────────────────────────────────────────────────────────────
 type Region =

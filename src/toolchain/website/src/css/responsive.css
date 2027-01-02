@@ -52,16 +52,6 @@
   .hero-actions, .mobile-actions { width: 100%; flex-direction: column; }
   .hero-actions .btn, .mobile-actions .btn { width: 100%; }
 
-  /* Three tabs stay in one row on phones: compact labels, no sub-caption. */
-  .wasm-tab { padding: var(--space-3); align-items: center; text-align: center; }
-  .wasm-tab-k { font-size: var(--fs-body); }
-  .wasm-tab-sub { display: none; }
-  .wasm-studio .container { min-height: 70vh; }
-  .console-bar { width: 100%; }
-  .console-bar .btn { width: 100%; }
-  .add-form { flex-direction: column; align-items: stretch; }
-  .add-form input,
-  .add-form select { width: 100%; }
   /* Blog cards stack in one dark column (docs/designs/website/blog/mobile). */
   .blog-posts { grid-template-columns: 1fr; }
   .blog-posts .card:first-child .card-title { font-size: var(--fs-h3); }

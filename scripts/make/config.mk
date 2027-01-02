@@ -312,9 +312,6 @@ HUNT_MOCK_HOST_CFLAGS ?= -nostdinc -isystem $(shell $(CC) -print-file-name=inclu
 # Symbols KLEE itself defines, so the closed-module check [SYMEX-MOCK-CLOSED]
 # accepts them: its intrinsics, UBSan handlers, allocator and `--libc=klee`.
 KLEE_PROVIDED := ^(klee_|__ubsan_handle_|__assert_fail$$|abort$$|atexit$$|exit$$|_exit$$|calloc$$|free$$|malloc$$|realloc$$|mem(cmp|cpy|move|set|chr)$$|str(len|cmp|ncmp|chr|rchr|cpy|ncpy|cat|tol|toul)$$|to(lower|upper)$$|atoi$$)
-# `make -C src/toolchain/website wasm-serve` static-host dir + port for the in-browser example.
-WASM_SERVE_DIR  ?= src/osprey/examples/wasm
-WASM_SERVE_PORT ?= 8080
 
 # The checkout root as Windows names it (empty off Windows). .gitattributes keeps
 # expectedoutput fixtures LF on every host while Windows executables print CRLF to

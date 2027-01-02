@@ -8,6 +8,7 @@ const EXAMPLES = {
   "Bank ledger": /refused Not enough money[\s\S]*Money kept\? true/,
   "Any shape of data": /email: nothing[\s\S]*total 21\.25/,
   "Strong typing": /1 \+ "2" -> refused: A string is not a number: "2"[\s\S]*Is 1 the text "1"\? false/,
+  "Language tour": /^OSPREY -> WebAssembly/,
 };
 
 async function openClojure(page) {
@@ -27,7 +28,7 @@ async function run(page, expected) {
 test("every Clojure example says what it is, that Osprey is strongly typed, and runs @safari", async ({ page }) => {
   test.setTimeout(scaledTimeout(90_000));
   const problems = await openClojure(page);
-  await expect(page.locator("#presets button")).toHaveText(Object.keys(EXAMPLES));
+  await expect(page.locator("#presets button")).toHaveText(["SQLite database", ...Object.keys(EXAMPLES)]);
   for (const [name, printed] of Object.entries(EXAMPLES)) {
     await page.locator("#presets").getByRole("button", { name, exact: true }).click();
     const about = page.locator("#about > :not([hidden])");

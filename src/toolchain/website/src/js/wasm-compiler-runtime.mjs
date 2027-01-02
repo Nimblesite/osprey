@@ -1,4 +1,5 @@
 // Worker RPC and FerroUI / osprey_web browser host lifecycle [WASM-BROWSER-COMPILER].
+import { mountDatabase } from "/js/playground-database.js";
 import { createSceneHost } from "/js/wasm-scene-host.mjs";
 
 const COMPILER_WORKER_URL = "/js/wasm-compiler-worker.mjs";
@@ -44,6 +45,23 @@ async function openFrame(hostElement) {
   hostElement.replaceChildren(frame);
   await loaded;
   return frame;
+}
+
+async function startInFrame(frame, wasm, write) {
+  const host = await frame.contentWindow.host;
+  const abi = await fetch(FERROUI_ABI_URL);
+  if (!abi.ok) throw new Error(`Could not fetch ${FERROUI_ABI_URL}: HTTP ${abi.status}`);
+  return host.mountFerroUi(wasm, { hostId: "app", write, abi: await abi.json() });
+}
+
+/** Loads the rows a program printed into SQLite, unless `close` is called first. */
+function databaseRun(output, hostElement) {
+  const run = new AbortController();
+  const close = () => {
+    run.abort();
+    hostElement.replaceChildren();
+  };
+  return { close, shown: mountDatabase(hostElement, output, run.signal) };
 }
 
 export function createCompilerRuntime() {
@@ -212,14 +230,18 @@ export function createCompilerRuntime() {
     }
   }
 
+  function showDatabase(output, hostElement) {
+    stopGuest("Opening a database.");
+    const { close, shown } = databaseRun(output, hostElement);
+    ferroCleanup = close;
+    return shown;
+  }
+
   async function mountInFrame(result, { hostElement, onStdout }) {
     const frame = await openFrame(hostElement);
     ferroCleanup = () => frame.remove();
-    const host = await frame.contentWindow.host;
-    const abi = await fetch(FERROUI_ABI_URL);
-    if (!abi.ok) throw new Error(`Could not fetch ${FERROUI_ABI_URL}: HTTP ${abi.status}`);
-    return host.mountFerroUi(result.wasm, { hostId: "app", write: onStdout, abi: await abi.json() });
+    return startInFrame(frame, result.wasm, onStdout);
   }
 
-  return { callCompiler, stopGuest, runWebApp, mountFerroUi };
+  return { callCompiler, stopGuest, runWebApp, mountFerroUi, showDatabase };
 }

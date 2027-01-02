@@ -1,5 +1,6 @@
 [
   { "from": "/about/", "to": "/", "title": "About Osprey" },
+  { "from": "/wasm/", "to": "/playground/#example/sqlite", "title": "SQLite database example" },
   { "from": "/wasm/compiler/", "to": "/playground/", "title": "Osprey browser compiler" },
   { "from": "/docs/proof-workbench/", "to": "/docs/proofs/#the-proof-workbench", "title": "Proof Workbench" },
   { "from": "/docs/mathlib-port/", "to": "/docs/proofs/#where-it-stands", "title": "Mathlib port" },

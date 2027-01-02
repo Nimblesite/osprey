@@ -2,7 +2,7 @@
 const { test, expect, scaledTimeout, expectSource } = require("./helpers");
 const { openPlayground, runOnFerroUi, accessibleApp, clickControl, expectNoProblems } = require("./ferroui");
 
-const SHARED = ["Orrery", "Counter app", "Hello", "Test with fakes", "Effects & match", "Call the page", "Call a library"];
+const SHARED = ["Orrery", "SQLite database", "Counter app", "Hello", "Language tour", "Test with fakes", "Effects & match", "Call the page", "Call a library"];
 const SYNTAXES = {
   ml: { file: "main.ospml", own: /^controls deck = Ui::column \[$/m },
   dart: { file: "main.dart", own: /^controls\(deck\) => Ui\.column\(\[$/m },

@@ -2,7 +2,13 @@
 import { CLOJURE } from "./playground-clojure.js";
 import { CALL_A_LIBRARY, CALL_THE_PAGE, EFFECTS, HELLO, LIBRARY_PROJECT, PAGE_PROJECT } from "./playground-examples.js";
 
-/** The apps drawn by FerroUI, whose main files end in `extension`. */
+/** An example whose one file the site serves from the repository. */
+const sample = (label, name, description, more = {}) => ({ label, description, sourceUrl: `/playground/samples/${name}`, ...more });
+const database = (extension) => sample("SQLite database", `studio.${extension}`,
+  "Sales from an Osprey program, in a SQLite database you can query", { hash: "#example/sqlite" });
+const tour = (extension) => sample("Language tour", `hello.${extension}`, "Effects, types, pipelines and collections in one program");
+
+/** The apps drawn by FerroUI, whose main files end in `extension`, with the database between them. */
 const apps = (key, extension) => [
   {
     label: "Orrery",
@@ -10,6 +16,7 @@ const apps = (key, extension) => [
     bundleUrl: BUNDLES[key].orrery,
     entryPath: `main.${extension}`,
   },
+  database(extension),
   {
     label: "Counter app",
     description: "An interactive counter compiled in your browser and drawn by FerroUI",
@@ -18,11 +25,8 @@ const apps = (key, extension) => [
   },
 ];
 
-const installTest = (extension) => ({
-  label: "Test with fakes",
-  description: "The package manager's install with three test doubles, from src/osprey/tests/effects/install/",
-  sourceUrl: `/playground/samples/install.test.${extension}`,
-});
+const installTest = (extension) => sample("Test with fakes", `install.test.${extension}`,
+  "The package manager's install with three test doubles, from src/osprey/tests/effects/install/");
 
 /** The examples that call C or JavaScript, which Dart does through a module of its own. */
 const calls = (key) => [
@@ -39,6 +43,7 @@ const calls = (key) => [
 const examples = (key, extension) => [
   ...apps(key, extension),
   { label: "Hello", code: HELLO[key] },
+  tour(extension),
   installTest(extension),
   { label: "Effects & match", code: EFFECTS[key] },
   ...calls(key),
@@ -57,6 +62,6 @@ export const FLAVORS = {
   dart: { filename: "main.dart", language: "dart", presets: examples("dart", "dart") },
   osp: { filename: "main.osp", language: "osprey", presets: examples("osp", "osp") },
   py: { filename: "main.py", language: "python", presets: examples("py", "py") },
-  // Clojure flavor has no projects, effects or C calls, so it has examples of its own.
-  clj: { filename: "main.clj", language: "clojure", presets: CLOJURE },
+  // Clojure flavor has no projects, effects or C calls, so it has no FerroUI apps, and examples of its own.
+  clj: { filename: "main.clj", language: "clojure", presets: [database("clj"), ...CLOJURE, tour("clj")] },
 };

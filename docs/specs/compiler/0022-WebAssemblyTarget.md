@@ -31,7 +31,7 @@ source files together as JSON `[manifest, [[relativePath, sourceText], …]]`. T
 compiler resolves Dart libraries and Osprey ML modules in the same compilation. Interactive apps export the browser dispatcher
 and may read virtual files supplied by their browser host.
 
-The playground has the same examples in ML, Dart, Default and Python syntax, with the same results. It opens on Orrery ([FERROUI-WASM-NATIVE]) and compiles and runs it by itself, unless the reader does something first; the program of a shared link waits for Run. A compiler or FerroUI library whose download was cut short is fetched once more. Each app's main file is written in every syntax; the files it shares are ML. `tests/same-apps.spec.js` holds the four lists equal and runs every example.
+The playground has the same examples in ML, Dart, Default and Python syntax, with the same results. Clojure has the SQLite database and the language tour too, and examples of its own, for its programs have no projects, effects or C calls ([FLAVOR-CLOJURE-BOUNDARY]). The address `/playground/#example/sqlite` opens the database example. It opens on Orrery ([FERROUI-WASM-NATIVE]) and compiles and runs it by itself, unless the reader does something first; the program of a shared link waits for Run. A compiler or FerroUI library whose download was cut short is fetched once more. Each app's main file is written in every syntax; the files it shares are ML. `tests/same-apps.spec.js` holds the four lists equal and runs every example.
 
 `make -C src/toolchain/website wasm-browser-compiler` rebuilds the compiler and runtime and checks both
 flavors using the same browser host as the worker.
@@ -218,9 +218,7 @@ ordinary wasm linear memory.
 
 - `cargo test --manifest-path src/toolchain/Cargo.toml -p osprey-cli wasm::tests`
 - `make -C src/toolchain/website wasm`
-- `wasm-validate src/osprey/examples/wasm/build/hello.wasm`
-- `node scripts/wasm/wasm-smoke.mjs src/osprey/examples/wasm/build/hello.wasm src/osprey/examples/wasm/hello.expectedoutput`
-- `node scripts/wasm/wasm-browser-smoke.mjs src/osprey/examples/wasm/build/hello.wasm src/osprey/examples/wasm/hello.expectedoutput`
+- It compiles the playground's samples, `hello` and `studio`, in every syntax. Each passes `wasm-validate`, and prints its `.expectedoutput` under `scripts/wasm/wasm-smoke.mjs` and `scripts/wasm/wasm-browser-smoke.mjs`.
 - `make _test_wasm_goldens` runs the pointer-ownership regression, then the 213-golden ARC corpus with zero live allocations.
 
 The CI `wasm` job runs the validate, Node-WASI, browser-shim, and golden-harness

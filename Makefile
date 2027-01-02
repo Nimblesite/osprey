@@ -190,7 +190,7 @@ ferroui-browser: _ferroui-browser
 ## website: Clean, build the website's pages and serve them at http://localhost:8080 replacing one already running (WEBSITE_PORT=<n> to change; Ctrl-C stops it).
 ##          Compiles the playground's files only when one is missing; refresh them with `make -C src/toolchain/website wasm-site`.
 WEBSITE_PORT ?= 8080
-WEBSITE_WASM = $(addprefix src/osprey/examples/wasm/build/,osprey-browser.wasm osprey_runtime_wasm_arc.wasm studio.osp.wasm studio.ospml.wasm)
+WEBSITE_WASM = $(addprefix src/osprey/examples/wasm/build/,osprey-browser.wasm osprey_runtime_wasm_arc.wasm)
 .PHONY: website
 website: media $(WEBSITE_NODE_DEPS)
 	@pkill -f 'tests/serve[.]cjs $(WEBSITE_PORT)$$' || true
