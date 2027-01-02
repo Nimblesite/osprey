@@ -42,7 +42,7 @@ def controls(deck):
             Ui.button("Forward 30 days", "", Forward),
         ]),
         Ui.row([
-            Ui.picker("Speed", speeds(), f"{deck.speed}", SpeedChosen),
-            Ui.picker("Moment", [Ui.choice("", "Choose a moment")] + moments(), "", MomentChosen),
+            Ui.column([Ui.picker("Speed", speeds(), f"{deck.speed}", SpeedChosen)]),
+            Ui.column([Ui.picker("Moment", [Ui.choice("", "Choose a moment")] + moments(), "", MomentChosen)]),
         ]),
     ])

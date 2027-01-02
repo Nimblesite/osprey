@@ -35,7 +35,7 @@ controls(deck) => Ui.column([
     Ui.button('Forward 30 days', '', Names.forward),
   ]),
   Ui.row([
-    Ui.picker('Speed', speeds(), toString(deck.speed), Names.speedChosen),
-    Ui.picker('Moment', [Ui.choice('', 'Choose a moment'), ...moments()], '', Names.momentChosen),
+    Ui.column([Ui.picker('Speed', speeds(), toString(deck.speed), Names.speedChosen)]),
+    Ui.column([Ui.picker('Moment', [Ui.choice('', 'Choose a moment'), ...moments()], '', Names.momentChosen)]),
   ]),
 ]);

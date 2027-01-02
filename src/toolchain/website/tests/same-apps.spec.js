@@ -45,6 +45,22 @@ for (const [syntax, { file, own }] of Object.entries(SYNTAXES)) {
     expectNoProblems(problems);
   });
 
+  test(`${file} keeps every control of Orrery on a phone's screen`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openIn(page, syntax);
+    await expectSource(page, own);
+    await runOnFerroUi(page);
+    const host = await accessibleApp(page);
+    const pane = await page.locator("#ferroui-host").boundingBox();
+    for (const name of ["Pause", "Back 30 days", "Forward 30 days", /30 days a second/, /Choose a moment/]) {
+      const control = host.locator("button, select, [role=button], [role=combobox]").filter({ hasText: name }).or(host.getByLabel(name)).first();
+      await expect(control, String(name)).toBeAttached({ timeout: scaledTimeout(15_000) });
+      const box = await control.boundingBox();
+      expect(box.x, `${name} starts on the screen`).toBeGreaterThanOrEqual(pane.x);
+      expect(box.x + box.width, `${name} ends on the screen`).toBeLessThanOrEqual(pane.x + pane.width);
+    }
+  });
+
   test(`${file} has the same counter, which counts and resets`, async ({ page }) => {
     test.setTimeout(scaledTimeout(90_000));
     const problems = await openIn(page, syntax);

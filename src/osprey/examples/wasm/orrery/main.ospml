@@ -33,7 +33,7 @@ Ui::button ("Back 30 days", "", orrery::Back),
 Ui::button ("Forward 30 days", "", orrery::Forward)
 ],
 Ui::row [
-Ui::picker ("Speed", speeds (), toString deck.speed, orrery::SpeedChosen),
-Ui::picker ("Moment", listConcat [Ui::choice ("", "Choose a moment")] (moments ()), "", orrery::MomentChosen)
+Ui::column [Ui::picker ("Speed", speeds (), toString deck.speed, orrery::SpeedChosen)],
+Ui::column [Ui::picker ("Moment", listConcat [Ui::choice ("", "Choose a moment")] (moments ()), "", orrery::MomentChosen)]
 ]
 ]
