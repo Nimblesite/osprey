@@ -253,6 +253,17 @@ test("proof learning paths pair all six topics and keep current port evidence se
   await expect(page.locator("main")).toContainText("525 successful root checks");
 });
 
+async function expectFocusRing(page, link) {
+  const type = () => link.evaluate((el) => [getComputedStyle(el).fontFamily, getComputedStyle(el).fontSize, el.offsetWidth, el.offsetHeight]);
+  const resting = await type();
+  await link.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(link).toBeFocused();
+  await expect(link).toHaveCSS("outline-style", "solid");
+  expect(await type(), "keyboard focus adds a ring and changes nothing else").toEqual(resting);
+}
+
 for (const { id } of proofVideos) test(`proof film ${id} plays with real media, captions and chapters`, async ({ page }) => {
   await page.goto(proofWatch(id));
   const player = page.locator("figure.video video");
@@ -268,14 +279,7 @@ for (const { id } of proofVideos) test(`proof film ${id} plays with real media, 
   // A playing video hides its controls after a while, and Tab then goes into it instead of past it.
   await player.evaluate(video => video.pause());
   for (const link of [page.locator(".video-chapters a").first(), page.locator(".video-transcript a").first()]) {
-    const type = () => link.evaluate((el) => [getComputedStyle(el).fontFamily, getComputedStyle(el).fontSize, el.offsetWidth, el.offsetHeight]);
-    const resting = await type();
-    await link.focus();
-    await page.keyboard.press("Shift+Tab");
-    await page.keyboard.press("Tab");
-    await expect(link).toBeFocused();
-    await expect(link).toHaveCSS("outline-style", "solid");
-    expect(await type(), "keyboard focus adds a ring and changes nothing else").toEqual(resting);
+    await expectFocusRing(page, link);
   }
 });
 

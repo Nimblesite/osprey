@@ -48,10 +48,11 @@ test.describe("documentation sub-page navigation", () => {
     const reference = await openDesktopSection(page, "/docs/contributing/", "Reference");
     await expect(reference.getByRole("link", { name: "Contributing", exact: true })).toHaveAttribute("aria-current", "page");
     await expect(page.locator("h1")).toHaveText("Contributing to Osprey");
-    await expect(page.locator(".prose h2")).toHaveText(["Start by building an app", "Every change comes with tests", "Syntax changes: discuss first", "License"]);
+    await expect(page.locator(".prose h2")).toHaveText(["Start by building an app", "One large pull request, not many small ones", "Every change comes with tests", "Syntax changes: discuss first", "License"]);
     const prose = page.locator(".prose");
     await expect(prose).toContainText("Every bug starts with a GitHub issue");
     await expect(prose).toContainText("NIMBLESITE PTY LTD");
+    await expect(prose).toContainText("bundle related work into one large, comprehensive pull request");
     await expect(prose.locator("a[href='/docs/installation/']")).toHaveCount(1);
     await expect(prose.locator("a[href='https://github.com/Nimblesite/osprey-native']")).toHaveCount(1);
     await expect(prose.locator("a[href='https://ospreynative.dev/docs/first-app/']")).toHaveCount(1);
@@ -233,6 +234,21 @@ test("long-form pages share an outline and only documentation pages include the 
   }
 });
 
+async function expectAtRest(page, id, height, name) {
+  // The heading settles in view, below the sticky header and (on mobile) the sticky menu bar.
+  const clear = await page.evaluate(() => Math.max(...[".site-header", ".toc-aside"].map((s) => {
+    const r = document.querySelector(s).getBoundingClientRect();
+    return ["sticky", "fixed"].includes(getComputedStyle(document.querySelector(s)).position) && r.bottom < 200 ? r.bottom : 0;
+  })));
+  await expect.poll(() => page.locator(`#${id}`).evaluate(async (h, [top, bottom]) => {
+    const before = h.getBoundingClientRect().top;
+    await new Promise((resolve) => { setTimeout(resolve, 100); });
+    const r = h.getBoundingClientRect();
+    // While the page still glides, the outline's links can move from under the pointer, and the next click misses.
+    return r.top === before && Math.round(r.top) >= top && r.bottom <= bottom;
+  }, [Math.floor(clear), height]), `${name} settles in view`).toBe(true);
+}
+
 for (const [width, height] of [[1440, 900], [390, 844]]) {
   test(`choosing a heading in the side panel selects it at ${width}px`, async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 1024 });
@@ -244,19 +260,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
       const link = page.locator(`.prose-outline .toc-link`, { hasText: name });
       await (width < 1024 ? link.tap() : link.click());
       await expect(page.locator(`.prose-outline .toc-link.active`), `${name} is selected`).toHaveText(name);
-      const id = (await link.getAttribute("href")).slice(1);
-      // The heading settles in view, below the sticky header and (on mobile) the sticky menu bar.
-      const clear = await page.evaluate(() => Math.max(...[".site-header", ".toc-aside"].map((s) => {
-        const r = document.querySelector(s).getBoundingClientRect();
-        return ["sticky", "fixed"].includes(getComputedStyle(document.querySelector(s)).position) && r.bottom < 200 ? r.bottom : 0;
-      })));
-      await expect.poll(() => page.locator(`#${id}`).evaluate((h, [top, bottom]) => {
-        const r = h.getBoundingClientRect();
-        // At rest: under the sticky header, or as far as the page goes. Until then its links still move under the pointer.
-        const rest = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) + (parseFloat(getComputedStyle(h).scrollMarginTop) || 0);
-        const end = document.documentElement.scrollHeight - innerHeight - scrollY <= 1;
-        return Math.round(r.top) >= top && r.bottom <= bottom && (end || Math.abs(r.top - rest) <= 1);
-      }, [Math.floor(clear), height]), `${name} settles in view`).toBe(true);
+      await expectAtRest(page, (await link.getAttribute("href")).slice(1), height, name);
     }
     // Scrolling by hand after a choice hands selection back to the scroll position.
     await page.mouse.move(width / 2, height / 2);

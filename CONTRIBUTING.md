@@ -16,6 +16,10 @@ The best first contribution is a cool app in Osprey. It shows where the language
 
 The [installation guide](src/toolchain/website/src/docs/installation.md) lists the toolchain you need.
 
+## One large pull request, not many small ones
+
+🙏 Please bundle related work into one large, comprehensive pull request instead of sending small changes one at a time. Every pull request goes through the whole CI run and a full review, so one big one reaches a release sooner than five small ones. Group its description by change and link each issue it fixes.
+
 ## Every change comes with tests
 
 Pull requests without tests are not accepted. Follow the [test rules](.agents/rules/tests.md):

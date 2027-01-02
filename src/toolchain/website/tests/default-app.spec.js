@@ -203,10 +203,25 @@ test("a spinner covers the output while the page loads, compiles and starts an a
   await expect(spinner).toHaveText("compiling & running…", { timeout: scaledTimeout(30_000) });
   await appOpened(page);
   await expect(spinner).toBeHidden();
+});
+
+test("Run covers the app with the spinner until the next one has started", async ({ page }) => {
+  await openPlayground(page);
   await page.locator("#btn-run").click();
-  await expect(spinner).toBeVisible();
+  await expect(page.locator("#spinner")).toBeVisible();
   await appOpened(page);
-  await expect(spinner).toBeHidden();
+  await expect(page.locator("#spinner")).toBeHidden();
+});
+
+test("Run covers the database with the spinner until the next one is there @safari", async ({ page }) => {
+  const totals = page.locator(".database-totals");
+  await page.goto("/playground/#example/sqlite");
+  await expect(totals).toContainText("SQLite gets the same totals.", { timeout: scaledTimeout(60_000) });
+  await expect(page.locator("#spinner")).toBeHidden();
+  await page.locator("#btn-run").click();
+  await expect(page.locator("#spinner")).toBeVisible();
+  await expect(page.locator("#spinner")).toBeHidden({ timeout: scaledTimeout(60_000) });
+  await expect(totals).toContainText("SQLite gets the same totals.");
 });
 
 test("the page is split down the middle, and says what Orrery is, which libraries it uses and how to change it", async ({ page }) => {
