@@ -1,3 +1,12 @@
+function navigate(event, tabs, select) {
+  const shown = tabs.filter((tab) => tab.offsetParent !== null);
+  const index = shown.indexOf(event.target);
+  const next = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: shown.length - 1 }[event.key];
+  if (index < 0 || next === undefined) return;
+  event.preventDefault();
+  select(shown.at(next % shown.length).id, true);
+}
+
 // Tabs for a [role=tablist]: each tab names its panel with aria-controls. Click,
 // arrow keys, Home and End move between them. Returns select(tabId, moveFocus).
 export function initTabs(list) {
@@ -15,12 +24,6 @@ export function initTabs(list) {
     const tab = event.target.closest('[role="tab"]');
     if (tab) select(tab.id);
   });
-  list.addEventListener("keydown", (event) => {
-    const index = tabs.indexOf(event.target);
-    const next = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: tabs.length - 1 }[event.key];
-    if (index < 0 || next === undefined) return;
-    event.preventDefault();
-    select(tabs.at(next % tabs.length).id, true);
-  });
+  list.addEventListener("keydown", (event) => navigate(event, tabs, select));
   return select;
 }
