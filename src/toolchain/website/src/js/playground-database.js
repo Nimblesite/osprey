@@ -80,36 +80,49 @@ function totals(db, metrics) {
   return { rows, verdict: differ ? `${differ} differ. Rows you change here change only in SQLite.` : "SQLite gets the same totals." };
 }
 
-function build(db, { queries, metrics }) {
+/** A text field for SQL over a coloured copy of its text. Cmd or Ctrl with Enter calls `run`. */
+function sqlEditor(run) {
   const coloured = make("code", { className: "language-sql" });
   const layer = make("pre", { className: "language-sql", aria: { "aria-hidden": "true" } }, coloured);
   const sql = make("textarea", { id: "database-sql", spellcheck: false, autocapitalize: "off", aria: { "aria-label": "SQL query" } });
-  const status = make("p", { className: "database-status", aria: { role: "status" } });
-  const result = make("div", { className: "database-table", tabIndex: 0, aria: { role: "region", "aria-label": "Query result" } });
-  const compared = make("div", { className: "database-totals" });
   const colour = () => { coloured.innerHTML = window.Prism.highlight(`${sql.value}\n`, window.Prism.languages.sql, "sql"); };
-  const say = (text, failed) => { status.textContent = text; status.classList.toggle("err", failed); };
-  const run = () => {
-    try {
-      const sets = db.exec(sql.value);
-      const count = sets.at(-1)?.values.length ?? 0;
-      result.replaceChildren(...sets.map(({ columns, values }) => table(columns, values)));
-      say(sets.length ? `${count} row${count === 1 ? "" : "s"}` : `Done. ${db.getRowsModified()} changed.`, false);
-      const { rows, verdict } = totals(db, metrics);
-      compared.replaceChildren(make("h3", {}, "Osprey’s totals beside SQLite’s"), table(["total", "Osprey", "SQLite"], rows), make("p", {}, verdict));
-    } catch (error) {
-      result.replaceChildren();
-      say(error.message, true);
-    }
-  };
-  const pick = (query) => { sql.value = query; colour(); run(); };
   sql.addEventListener("input", colour);
   sql.addEventListener("scroll", () => { layer.scrollTop = sql.scrollTop; layer.scrollLeft = sql.scrollLeft; });
   sql.addEventListener("keydown", (event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); run(); } });
-  const buttons = queries.map((query) => make("button", { type: "button", onclick: () => pick(query.sql) }, query.label));
+  return { sql, box: make("div", { className: "database-editor" }, layer, sql), write: (text) => { sql.value = text; colour(); } };
+}
+
+/** Where a query's rows, what became of it and the totals appear. */
+function results(db, metrics) {
+  const status = make("p", { className: "database-status", aria: { role: "status" } });
+  const result = make("div", { className: "database-table", tabIndex: 0, aria: { role: "region", "aria-label": "Query result" } });
+  const compared = make("div", { className: "database-totals" });
+  const say = (text, failed) => { status.textContent = text; status.classList.toggle("err", failed); };
+  const show = (sets) => {
+    const count = sets.at(-1)?.values.length ?? 0;
+    result.replaceChildren(...sets.map(({ columns, values }) => table(columns, values)));
+    say(sets.length ? `${count} row${count === 1 ? "" : "s"}` : `Done. ${db.getRowsModified()} changed.`, false);
+    const { rows, verdict } = totals(db, metrics);
+    compared.replaceChildren(make("h3", {}, "Osprey’s totals beside SQLite’s"), table(["total", "Osprey", "SQLite"], rows), make("p", {}, verdict));
+  };
+  const refuse = (error) => { result.replaceChildren(); say(error.message, true); };
+  return { status, result, compared, show, refuse };
+}
+
+function build(db, { queries, metrics }) {
+  const { status, result, compared, show, refuse } = results(db, metrics);
+  const run = () => {
+    try {
+      show(db.exec(editor.sql.value));
+    } catch (error) {
+      refuse(error);
+    }
+  };
+  const editor = sqlEditor(run);
+  const pick = (sql) => { editor.write(sql); run(); };
+  const buttons = queries.map(({ label, sql }) => make("button", { type: "button", onclick: () => pick(sql) }, label));
   const view = make("div", { className: "database" },
-    make("div", { className: "database-queries", aria: { role: "group", "aria-label": "Queries" } }, ...buttons),
-    make("div", { className: "database-editor" }, layer, sql),
+    make("div", { className: "database-queries", aria: { role: "group", "aria-label": "Queries" } }, ...buttons), editor.box,
     make("div", { className: "database-run" }, make("button", { type: "button", className: "primary", onclick: run }, "Run query"), status),
     result, compared);
   return { view, start: () => pick(queries[0]?.sql ?? "SELECT * FROM sqlite_schema;") };

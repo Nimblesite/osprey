@@ -38,28 +38,16 @@ class Db {
   }
 }
 
-void main() {
-  final db = Db();
-  db.record(1, 'Espresso', Region.north, 4, 18);
-  db.record(2, 'Latte', Region.south, 6, 12);
-  db.record(3, 'ColdBrew', Region.east, 3, 15);
-  db.record(4, 'Espresso', Region.west, 5, 18);
-  db.record(5, 'Drip', Region.north, 8, 7);
-  db.record(6, 'Latte', Region.east, 4, 12);
-  db.record(7, 'ColdBrew', Region.south, 2, 15);
-  db.record(8, 'Drip', Region.west, 10, 7);
-  print('''::OSPREY-STUDIO|1
-::DDL
-CREATE TABLE sales (
+const schema = '''CREATE TABLE sales (
   id      INTEGER PRIMARY KEY,
   product TEXT    NOT NULL,
   region  TEXT    NOT NULL,
   qty     INTEGER NOT NULL,
   price   INTEGER NOT NULL
-);
-::SEED
-${db.seed}::END-SEED
-::QUERY|revenue_by_region|Revenue by region
+);''';
+
+// What the App tab offers as buttons.
+const queries = '''::QUERY|revenue_by_region|Revenue by region
 SELECT region, SUM(qty * price) AS revenue, SUM(qty) AS units
 FROM sales GROUP BY region ORDER BY revenue DESC;
 ::QUERY|top_products|Top products by revenue
@@ -73,11 +61,30 @@ SELECT CASE WHEN price >= 15 THEN 'Premium'
 FROM sales GROUP BY grade ORDER BY revenue DESC;
 ::QUERY|big_orders|Biggest orders
 SELECT id, product, region, qty, price, qty * price AS revenue
-FROM sales ORDER BY revenue DESC LIMIT 5;
-::METRIC|total_revenue|${db.revenue}
-::METRIC|total_units|${db.units}
-::METRIC|order_count|${db.count}
-::METRIC|premium_orders|${db.premium}
-::METRIC|revenue_tier|${tier(db.revenue)}
+FROM sales ORDER BY revenue DESC LIMIT 5;''';
+
+String metrics(int revenue, int units, int count, int premium) => '''::METRIC|total_revenue|$revenue
+::METRIC|total_units|$units
+::METRIC|order_count|$count
+::METRIC|premium_orders|$premium
+::METRIC|revenue_tier|${tier(revenue)}''';
+
+void main() {
+  final db = Db();
+  db.record(1, 'Espresso', Region.north, 4, 18);
+  db.record(2, 'Latte', Region.south, 6, 12);
+  db.record(3, 'ColdBrew', Region.east, 3, 15);
+  db.record(4, 'Espresso', Region.west, 5, 18);
+  db.record(5, 'Drip', Region.north, 8, 7);
+  db.record(6, 'Latte', Region.east, 4, 12);
+  db.record(7, 'ColdBrew', Region.south, 2, 15);
+  db.record(8, 'Drip', Region.west, 10, 7);
+  print('''::OSPREY-STUDIO|1
+::DDL
+$schema
+::SEED
+${db.seed}::END-SEED
+$queries
+${metrics(db.revenue, db.units, db.count, db.premium)}
 ::END''');
 }

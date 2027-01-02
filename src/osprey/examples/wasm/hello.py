@@ -89,11 +89,23 @@ def crunch(n):
     return fold(map(evens, lambda x: x * x), 0, lambda total, square: total + square)
 
 
-def report():
+def collections():
     nums = [3, 1, 4, 1]
     scores = {"epic": 240, "solid": 80, "starter": 5}
-    crunched = crunch(40)
+    return f"""list      len {len(nums)}, contains 4 = {listContains(nums, 4)}, contains 9 = {listContains(nums, 9)}
+map       size {mapLength(scores)}, has epic = {mapContains(scores, "epic")}
+tiers     {badge(tier(240))} / {badge(tier(80))} / {badge(tier(5))}"""
+
+
+def widths():
     who = "Osprey" + " on " + "WebAssembly"
+    return f"""wasm width fixes
+  {who}
+  length = {length(who)}
+  2 * 1500000000 = {2 * 1500000000}"""
+
+
+def worlds():
     print("""OSPREY -> WebAssembly  ::  language tour
 ======================================
 effects  same logic, two worlds
@@ -101,17 +113,17 @@ effects  same logic, two worlds
     real = real_world()
     print("  World B (mock ledger):")
     mock = dry_run()
-    return f"""  -> realWorld returned {real}, dryRun returned {mock}
+    return f"  -> realWorld returned {real}, dryRun returned {mock}"
+
+
+def report():
+    crunched = crunch(40)
+    return f"""{worlds()}
 --------------------------------------
 pipeline  sum even^2 in [1,40) = {crunched}  {badge(tier(crunched))}
-list      len {len(nums)}, contains 4 = {listContains(nums, 4)}, contains 9 = {listContains(nums, 9)}
-map       size {mapLength(scores)}, has epic = {mapContains(scores, "epic")}
-tiers     {badge(tier(240))} / {badge(tier(80))} / {badge(tier(5))}
+{collections()}
 --------------------------------------
-wasm width fixes
-  {who}
-  length = {length(who)}
-  2 * 1500000000 = {2 * 1500000000}"""
+{widths()}"""
 
 
 match attempt(report):
