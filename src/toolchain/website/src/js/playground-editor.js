@@ -73,7 +73,10 @@ function loadMonaco() {
   });
 }
 
-function flashLine(monaco, editor, line) {
+function jumpToError(monaco, editor, line, column) {
+  editor.setPosition({ lineNumber: line, column });
+  editor.revealLineInCenter(line);
+  editor.focus();
   const options = { isWholeLine: true, className: "highlighted-error-line" };
   const marks = editor.createDecorationsCollection([{ range: new monaco.Range(line, 1, line, 1), options }]);
   setTimeout(() => marks.clear(), HIGHLIGHT_MS);
@@ -96,7 +99,10 @@ function fitTo(host, editor) {
   fit();
   narrow.addEventListener("change", fit);
   // In the next frame: resizing inside the observer's own callback is an error in WebKit.
-  new ResizeObserver(() => requestAnimationFrame(() => editor.layout())).observe(host);
+  // A hidden phone tab measures zero. Keep the last visible width for the next example.
+  new ResizeObserver(() => requestAnimationFrame(() => {
+    if (host.clientWidth && host.clientHeight) editor.layout();
+  })).observe(host);
 }
 
 /** The calls of the page on Monaco; `onEdit` hears only the reader's changes, not the page's own. */
@@ -107,16 +113,12 @@ function monacoCalls(monaco, editor, onEdit) {
     value: () => editor.getValue(),
     show(code, language) {
       ours = true;
+      if (editor.getContainerDomNode().clientWidth) editor.layout();
       editor.setValue(code);
       ours = false;
       monaco.editor.setModelLanguage(editor.getModel(), language);
     },
-    jumpTo(line, column) {
-      editor.setPosition({ lineNumber: line, column });
-      editor.revealLineInCenter(line);
-      editor.focus();
-      flashLine(monaco, editor, line);
-    },
+    jumpTo: (line, column) => jumpToError(monaco, editor, line, column),
   };
 }
 

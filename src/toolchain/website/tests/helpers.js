@@ -227,6 +227,8 @@ const expectSource = (page, expected) => {
   return expected instanceof RegExp ? source.toMatch(expected) : source.toBe(expected);
 };
 async function typeSource(page, source) {
+  const code = page.getByRole("tab", { name: "Code", exact: true });
+  if (await code.isVisible()) await code.click();
   await page.locator("#editor .monaco-editor").first().waitFor();
   await page.evaluate((text) => window.monaco.editor.getEditors()[0].setValue(text), source);
 }
