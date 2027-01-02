@@ -1,4 +1,7 @@
 use super::*;
+use osprey_types::{
+    LintLevel as L, LintLevels, UNDOCUMENTED_EXPORT as DOC, UNEXAMPLED_EXPORT as EX,
+};
 
 #[test]
 fn parses_project_and_module_policy() {
@@ -21,9 +24,6 @@ fn parses_project_and_module_policy() {
 #[test]
 fn lint_levels_default_by_project_kind_and_obey_the_lints_table() {
     // Implements [LINT-LEVELS].
-    use osprey_types::{LintLevel as L, UNDOCUMENTED_EXPORT as DOC, UNEXAMPLED_EXPORT as EX};
-    let parse = |text: &str| ProjectConfig::parse(text, Path::new("/p/osprey.toml"));
-    let levels = |text: &str| parse(text).map_or_default(|config| config.lints);
     let app = levels("[project]\nname = \"app\"\n");
     assert!(!app.package);
     assert_eq!((app.level(DOC), app.level(EX)), (L::Allow, L::Allow));
@@ -37,6 +37,23 @@ fn lint_levels_default_by_project_kind_and_obey_the_lints_table() {
         (app.level("state-boundary"), package.level("state-boundary")),
         (L::Info, L::Info)
     );
+    the_lints_table_sets_levels();
+    the_lints_table_refuses_unknown_levels();
+}
+
+fn levels(text: &str) -> LintLevels {
+    ProjectConfig::parse(text, Path::new("/p/osprey.toml")).map_or_default(|config| config.lints)
+}
+
+fn the_lints_table_refuses_unknown_levels() {
+    let bad = ProjectConfig::parse(
+        "[lints]\nundocumented-export = \"loud\"\nclosing-run = bare\n",
+        Path::new("/p/osprey.toml"),
+    );
+    assert_eq!(bad.map_err(|errors| errors.len()), Err(2));
+}
+
+fn the_lints_table_sets_levels() {
     let tuned = levels(
         "[package]\nname = \"@o/p\"\n[lints]\nundocumented-export = \"warn\"\n\
          unexampled-export = \"info\"\nclosing-run = \"allow\"\nclosing-run = \"info\"\n",
@@ -49,8 +66,6 @@ fn lint_levels_default_by_project_kind_and_obey_the_lints_table() {
         (strict_app.level(DOC), strict_app.level(EX)),
         (L::Deny, L::Allow)
     );
-    let bad = parse("[lints]\nundocumented-export = \"loud\"\nclosing-run = bare\n");
-    assert_eq!(bad.map_err(|errors| errors.len()), Err(2));
 }
 
 #[test]
@@ -77,32 +92,31 @@ fn parses_discipline_selection_registry_and_dependencies() {
                 \"@osprey/testing\" = { epoch = 1, min_release = 1 }\n\
                 [discipline]\nname = \"bounded\"\nchecker = \"src/checker.ospml\"\n\
                 unknown_field = 1\ntimeout_seconds = 30\n";
-    let config = match ProjectConfig::parse(text, Path::new("/tmp/app/osprey.toml")) {
-        Ok(value) => value,
-        Err(errors) => panic!("unexpected manifest errors: {errors:?}"),
-    };
+    let config = parsed(text);
     assert_eq!(config.types.as_deref(), Some("bounded"));
     assert_eq!(
         config.dependencies,
         vec![
-            Dependency {
-                name: "@osprey/bounded".into(),
-                path: Some("../bounded".into())
-            },
-            Dependency {
-                name: "@osprey/testing".into(),
-                path: None
-            },
+            dependency("@osprey/bounded", Some("../bounded")),
+            dependency("@osprey/testing", None),
         ]
     );
-    assert_eq!(
-        config.discipline,
-        Some(DisciplineDecl {
-            name: "bounded".into(),
-            checker: "src/checker.ospml".into(),
-            timeout_seconds: 30,
-        })
-    );
+    assert_eq!(config.discipline, Some(bounded_checker()));
+}
+
+fn bounded_checker() -> DisciplineDecl {
+    DisciplineDecl {
+        name: "bounded".into(),
+        checker: "src/checker.ospml".into(),
+        timeout_seconds: 30,
+    }
+}
+
+fn dependency(name: &str, path: Option<&str>) -> Dependency {
+    Dependency {
+        name: name.into(),
+        path: path.map(Into::into),
+    }
 }
 
 fn parsed(text: &str) -> ProjectConfig {
