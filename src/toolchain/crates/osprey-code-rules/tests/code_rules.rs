@@ -280,7 +280,7 @@ const NO_PROBES: &[&str] = &[
     "#[cfg(test)]\nmod tests { #[test]\nfn t() { assert!(emit().contains(\"call(\")); } }",
 ];
 
-const OTHER_PROBES: [(&str, &str); 3] = [
+const OTHER_PROBES: [(&str, &str); 4] = [
     (
         "src/new.c",
         "int judge(const char *s) {\n  return strstr(s, \"call(\") != 0;\n}\n",
@@ -290,6 +290,10 @@ const OTHER_PROBES: [(&str, &str); 3] = [
         "export const judge = (s: string) => s.includes('call(') || /call\\(/.test(s);",
     ),
     ("src/new.osp", "fn judge(s) = contains(s, \"call(\")\n"),
+    (
+        "src/new.dart",
+        "// osprey: flavor=dart\nbool judge(String s) => s.contains('call(');\n",
+    ),
 ];
 
 #[test]
@@ -299,6 +303,11 @@ fn code_that_judges_source_by_its_text_is_refused() {
         refused(file, &[(source, PROBE)]);
     }
     accepted("src/new.rs", NO_PROBES);
+    // The parser gives every Dart program Dart's own library, which reads texts.
+    accepted(
+        "src/new.dart",
+        &["// osprey: flavor=dart\nint twice(int n) => n * 2;\n"],
+    );
 }
 
 /// A function that is one line over the limit, in each language: what opens it, what stands `{n}` lines in it, how many of those,

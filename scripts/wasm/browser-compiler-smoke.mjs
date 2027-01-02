@@ -4,13 +4,14 @@ import { join } from 'node:path';
 import { compileProject, compileSource, runSource } from '../../src/osprey/examples/wasm/browser-compiler.mjs';
 import { runModule } from "../../src/osprey/examples/wasm/wasi-shim.mjs";
 import { assertAppleJscStack } from './jsc-stack-guard.mjs';
+import { CLOJURE } from '../../src/toolchain/website/src/js/playground-clojure.js';
 
 const build = process.argv[2];
 const compiler = await WebAssembly.compile(await readFile(join(build, 'osprey-browser.wasm')));
 const runtime = await readFile(join(build, 'osprey_runtime_wasm_arc.wasm'));
 const install = new URL('../../src/osprey/tests/effects/install/install.test.', import.meta.url);
 const expected = await readFile(new URL(install.href + 'osp.expectedoutput'), 'utf8');
-for (const extension of ['ospml', 'osp', 'py']) {
+for (const extension of ['ospml', 'osp', 'py', 'dart']) {
   const source = await readFile(new URL(install.href + extension), 'utf8');
   const guest = await compileSource(compiler, runtime, 'main.' + extension, source);
   assert.equal((await runSource(guest)).trimEnd(), expected.trimEnd(), extension);
@@ -19,7 +20,7 @@ await assert.rejects(
   compileSource(compiler, runtime, 'main.dart', '# osprey: flavor=python\nprint(42)'),
   /disagree/,
 );
-console.log('The three playground install examples produced the expected TAP results.');
+console.log('The four playground install examples produced the expected TAP results.');
 
 const examples = [
   ['main.ts', 'console.log(40 + 2);', 'console.log(missingBrowserValue);'],
@@ -35,6 +36,18 @@ for (const [filename, source, invalid] of examples) {
   await assert.rejects(compile(invalid), error => error.message.includes(filename));
   console.log(`${filename} compiled, ran, and reported a type diagnostic in the browser host.`);
 }
+
+// [FLAVOR-CLOJURE-BOUNDARY] Each playground example in Clojure compiles and runs here; a wrong type is refused as it runs.
+const clojure = source => compileSource(compiler, runtime, 'main.clj', source);
+const printed = {};
+for (const { label, code } of CLOJURE) printed[label] = (await runSource(await clojure(code))).trim();
+assert.equal(printed.Hello, 'Hello, WebAssembly! 40 + 2 = 42');
+assert.match(printed['Game of Life'], /Generation 12\n(?:[. ]+\n){3}\. \. \. \. # \. \. \. \n/);
+assert.match(printed['Bank ledger'], /refused A string is not a number: "ten" nil\n\{alice 70, bob 50\}\nMoney kept\? true$/);
+assert.match(printed['Any shape of data'], /^order: collection of 4\n[^]*\ntotal 21\.25$/);
+assert.match(printed['Strong typing'], /1 \+ "2" -> refused: A string is not a number: "2"\n/);
+await assert.rejects(clojure('(println (missing 1))'), /main\.clj:1:10: Clojure cannot find `missing` here/);
+console.log(`The ${CLOJURE.length} Clojure examples ran in the browser host, and an unknown name was refused.`);
 
 await assert.rejects(
   compileSource(compiler, runtime, 'main.ospml', '// osprey: types=bounded\nprint 1\n'),
@@ -145,35 +158,44 @@ const lookupProject = await compileProject(compiler, runtime, manifest, [['app/m
 assert.equal((await runSource(lookupProject)).trim(), 'event matched');
 console.log('The FerroUI package resolved a typed event from its declared view.');
 
-const ferroExample = new URL('../../src/osprey/examples/wasm/ferroui/', import.meta.url);
-const [ferroManifest, ferroApp] = await Promise.all(['osprey.toml', 'main.ospml'].map(
-  name => readFile(new URL(name, ferroExample), 'utf8'),
-));
-const ferroSources = [['main.ospml', ferroApp], ...bindingFiles];
-const wasmCounter = await compileProject(compiler, runtime, ferroManifest, ferroSources);
-const linkedCounter = await WebAssembly.compile(wasmCounter);
-assert.ok(WebAssembly.Module.imports(linkedCounter).some(
-  item => item.module === 'ferroui' && item.name === 'ferro_frame_dispatcher',
-));
-assert.ok(WebAssembly.Module.exports(linkedCounter).some(item => item.name === 'osprey_web_dispatch'));
-const ferroJson = JSON.stringify([ferroManifest, ferroSources]);
-await writeFile(join(build, 'ferroui-counter.json'), ferroJson);
-assertAppleJscStack(join(build, 'osprey-browser.wasm'), runtime, 'FerroUI Counter', 'project.json', ferroJson);
-console.log('The browser compiler built the interactive FerroUI Counter and linked its event boundary.');
+const SYNTAXES = { ml: 'ospml', dart: 'dart', osp: 'osp', py: 'py' };
+const LISTED = { dart: 'dart_sources', py: 'python_sources' };
+
+/** The project of `folder` with its main file in one syntax: ML's is in `folder`, the others' are in folders of their own. */
+async function projectIn(folder, syntax, libraries) {
+  const main = `main.${SYNTAXES[syntax]}`;
+  const home = syntax === 'ml' ? '' : `${syntax}/`;
+  const roots = ['source_roots = ["."]', ...(LISTED[syntax] ? [`${LISTED[syntax]} = ["${main}"]`] : [])].join('\n');
+  const text = name => readFile(new URL(folder + name, repository), 'utf8');
+  const beside = home ? await sourcesOf(folder + home, '') : [];
+  const own = [...await sourcesOf(folder, ''), ...beside].filter(([name]) => !name.startsWith('main.'));
+  const manifest = (await text('osprey.toml')).replace(/^source_roots = .*$/m, roots);
+  return [manifest, [[main, await text(home + main)], ...own, ...libraries]];
+}
+
+/** Compiles `app` in every syntax, checks FerroUI's functions it calls, and writes the bundles the playground opens. */
+async function bundles(app, folder, libraries, called) {
+  for (const syntax of Object.keys(SYNTAXES)) {
+    const project = await projectIn(folder, syntax, libraries);
+    const linked = await WebAssembly.compile(await compileProject(compiler, runtime, ...project));
+    const imports = WebAssembly.Module.imports(linked).filter(item => item.module === 'ferroui').map(item => item.name);
+    for (const name of called) assert.ok(imports.includes(name), `${app} in ${syntax} calls ${name}`);
+    assert.ok(WebAssembly.Module.exports(linked).some(item => item.name === 'osprey_web_dispatch'), `${app} in ${syntax}`);
+    const json = JSON.stringify(project);
+    await writeFile(join(build, `${app}-${syntax}.json`), json);
+    if (syntax === 'ml' || syntax === 'dart') assertAppleJscStack(join(build, 'osprey-browser.wasm'), runtime, `${app} in ${syntax}`, 'project.json', json);
+  }
+  console.log(`The browser compiler built ${app} in every syntax and linked its event boundary.`);
+}
+
+await bundles('counter', 'src/osprey/examples/wasm/ferroui/', bindingFiles, ['ferro_frame_dispatcher']);
 
 // [FERROUI-WASM-NATIVE] The playground opens on this project: Osprey Native's Orrery, from its pinned release.
 const native = 'target/ci-inputs/osprey-native/src/osprey/';
-const orreryManifest = await readFile(new URL('src/osprey/examples/wasm/orrery/osprey.toml', repository), 'utf8');
-const orrerySources = (await Promise.all([
-  ['src/osprey/examples/wasm/orrery/', ''], [`${native}examples/orrery/src/`, 'orrery/'],
-  [`${native}packages/native/src/`, 'native/'], [`${native}packages/graphics/src/`, 'graphics/'],
-  [`${native}packages/ferroui_native/src/`, 'ferroui_native/'], ['src/osprey/packages/json/src/', 'json/'],
+const orreryLibraries = (await Promise.all([
+  [`${native}examples/orrery/src/`, 'orrery/'], [`${native}packages/native/src/`, 'native/'],
+  [`${native}packages/graphics/src/`, 'graphics/'], [`${native}packages/ferroui_native/src/`, 'ferroui_native/'],
+  ['src/osprey/packages/json/src/', 'json/'],
 ].map(([folder, place]) => sourcesOf(folder, place)))).flat().concat(bindingFiles);
-const orrery = await WebAssembly.compile(await compileProject(compiler, runtime, orreryManifest, orrerySources));
-for (const name of ['ferro_class_on_render', 'ferro_timer_start', 'ferro_draw_ellipse']) {
-  assert.ok(WebAssembly.Module.imports(orrery).some(item => item.module === 'ferroui' && item.name === name), name);
-}
-const orreryJson = JSON.stringify([orreryManifest, orrerySources]);
-await writeFile(join(build, 'orrery.json'), orreryJson);
-assertAppleJscStack(join(build, 'osprey-browser.wasm'), runtime, 'Orrery', 'project.json', orreryJson);
-console.log("The browser compiler built Osprey Native's Orrery, its scene painter and its clock.");
+await bundles('orrery', 'src/osprey/examples/wasm/orrery/', orreryLibraries,
+  ['ferro_class_on_render', 'ferro_timer_start', 'ferro_draw_ellipse']);

@@ -29,11 +29,24 @@ pub(super) fn read(path: &str, source: &str) -> Result<Source, String> {
     };
     reader.statements(list(&tree, "statements"), reader.lines.len());
     if !reader.testing {
-        reader
-            .out
-            .probes("the file", tree_flow::probes(&Osprey, &tree));
+        reader.out.probes("the file", written_probes(path, &tree)?);
     }
     Ok(reader.out)
+}
+
+/// The probes that the file itself has. The parser gives every Dart program Dart's own library, which reads texts.
+fn written_probes(path: &str, tree: &Value) -> Result<u64, String> {
+    let empty = if path.ends_with(".dart") {
+        parsed(path, "void main() {}\n")?
+    } else {
+        Value::Null
+    };
+    let library = list(&empty, "statements");
+    let written = list(tree, "statements").iter();
+    Ok(written
+        .filter(|statement| !library.contains(statement))
+        .map(|statement| tree_flow::probes(&Osprey, statement))
+        .fold(0, u64::saturating_add))
 }
 
 fn parsed(path: &str, source: &str) -> Result<Value, String> {

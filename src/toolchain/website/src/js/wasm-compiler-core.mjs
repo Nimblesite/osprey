@@ -10,8 +10,8 @@ const RUNTIME_URL = "/wasm/build/osprey_runtime_wasm_arc.wasm";
 let compilerPromise = null;
 let runtimePromise = null;
 
-async function fetchChecked(url) {
-  const response = await fetch(url);
+async function fetchChecked(url, options) {
+  const response = await fetch(url, options);
   if (!response.ok) {
     throw new Error(`Could not fetch ${url}: HTTP ${response.status}`);
   }
@@ -21,15 +21,12 @@ async function fetchChecked(url) {
 function loadCompiler() {
   if (!compilerPromise) {
     compilerPromise = (async () => {
-      const response = await fetchChecked(COMPILER_URL);
-      if (typeof WebAssembly.compileStreaming === "function") {
-        try {
-          return await WebAssembly.compileStreaming(response.clone());
-        } catch {
-          // Fall back when a local server omits the application/wasm MIME type.
-        }
+      try {
+        return await WebAssembly.compileStreaming(await fetchChecked(COMPILER_URL));
+      } catch {
+        // The download was cut short, or a local server omits the application/wasm type: fetch it afresh.
+        return WebAssembly.compile(await (await fetchChecked(COMPILER_URL, { cache: "reload" })).arrayBuffer());
       }
-      return WebAssembly.compile(await response.arrayBuffer());
     })().catch((error) => {
       compilerPromise = null;
       throw error;

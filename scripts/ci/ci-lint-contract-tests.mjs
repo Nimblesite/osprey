@@ -61,7 +61,7 @@ test('analysis checks the workspace without rebuilding the release compiler', ()
 
 test('Website E2E reuses the current build and can still run when it is skipped', () => {
   const website = job('test-website', ciFile)
-  assert.match(website, /^    needs: \[changes, build\]$/m)
+  assert.match(website, /^    needs: \[changes, build, test-ferroui-browser\]$/m)
   // Plans and agent instructions are all the site never reads: a PR of only those skips it.
   assert.match(website, /^    if: \$\{\{ !cancelled\(\) && needs\.changes\.outputs\.site == 'true' \}\}$/m)
   assert.match(website, /Download compiler artifacts\n        if: \$\{\{ needs\.build\.result == 'success' \}\}[\s\S]*?name: osprey-build/)

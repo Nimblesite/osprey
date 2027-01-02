@@ -1,0 +1,17 @@
+// A counter painted by FerroUI: the view is a list of elements, and each click sends a message to `respond`.
+namespace counter;
+
+type Msg = Add | Reset
+
+fn view(n) = ferroviews::window([ferroviews::title("Osprey on FerroUI")], [
+    ferroviews::stackPanel([ferroviews::spacing(12.0), ferroviews::margin("24")], [
+        ferroviews::textBlock([ferroviews::text("Clicked ${n} times")]),
+        ferroviews::button([ferroviews::content("Add one"), ferroviews::onClick(Add)], []),
+        ferroviews::button([ferroviews::content("Reset"), ferroviews::onClick(Reset)], [])
+    ])
+])
+
+fn respond(msg, n) = match msg {
+    Add => satAdd(n, 1)
+    Reset => 0
+}

@@ -5,6 +5,7 @@ const COMPILER_WORKER_URL = "/js/wasm-compiler-worker.mjs";
 const COMPILER_CORE_URL = "/js/wasm-compiler-core.mjs";
 const APP_WORKER_URL = "/js/wasm-app-worker.mjs";
 const FERROUI_HOST_URL = "/wasm/ferroui-host.mjs";
+const FERROUI_LIBRARY_URL = "/wasm/build/ferroui/ferroui_osprey_browser.wasm";
 const FERROUI_ABI_URL = "/wasm/build/ferroui-abi.json";
 const COMPILER_TIMEOUT_MS = 30_000;
 // Multi-file bundles (e.g. 30-file Flosprey Counter) need a larger finite budget on slow CI runners.
@@ -198,14 +199,26 @@ export function createCompilerRuntime() {
     };
   }
 
-  async function mountFerroUi(result, { hostElement, onStdout }) {
+  /** Mounts the app in a new page, and answers whether it drew anything; a FerroUI library that arrived incomplete is downloaded once more. */
+  async function mountFerroUi(result, target) {
     stopGuest("Switching to FerroUI C ABI host.");
+    try {
+      return await mountInFrame(result, target);
+    } catch (error) {
+      if (error.name !== "FerroUiNotLoaded") throw error;
+      await (await fetch(FERROUI_LIBRARY_URL, { cache: "reload" })).arrayBuffer();
+      stopGuest("Loading FerroUI again.");
+      return mountInFrame(result, target);
+    }
+  }
+
+  async function mountInFrame(result, { hostElement, onStdout }) {
     const frame = await openFrame(hostElement);
     ferroCleanup = () => frame.remove();
     const host = await frame.contentWindow.host;
     const abi = await fetch(FERROUI_ABI_URL);
     if (!abi.ok) throw new Error(`Could not fetch ${FERROUI_ABI_URL}: HTTP ${abi.status}`);
-    await host.mountFerroUi(result.wasm, { hostId: "app", write: onStdout, abi: await abi.json() });
+    return host.mountFerroUi(result.wasm, { hostId: "app", write: onStdout, abi: await abi.json() });
   }
 
   return { callCompiler, stopGuest, runWebApp, mountFerroUi };

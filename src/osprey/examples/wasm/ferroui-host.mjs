@@ -112,11 +112,20 @@ export function fromEmscripten(module) {
   };
 }
 
+/** FerroUI's library is missing, or its download was cut short. A new page may try again. */
+export class FerroUiNotLoaded extends Error {
+  name = "FerroUiNotLoaded";
+}
+
 /** Loads FerroUI's browser library (`make ferroui-browser`) from `base`, its canvas in `element`. */
 export async function loadFerroUi(base, element) {
-  const loader = await import(new URL("ferroui-loader.js", base).href).catch((error) => {
-    throw new Error(`FerroUI did not load from ${base.href}: ${error.message}`);
+  return startFerroUi(base, element).catch((error) => {
+    throw new FerroUiNotLoaded(`FerroUI did not load from ${base.href}: ${error.message}`);
   });
+}
+
+async function startFerroUi(base, element) {
+  const loader = await import(new URL("ferroui-loader.js", base).href);
   const loaded = await loader.loadModule({ script: new URL("ferroui-osprey-browser.js", base).href, element });
   if (loaded === null) throw new Error("The page must reload before FerroUI can start");
   const runtime = await loaded.createRuntime({});
@@ -290,7 +299,7 @@ function intoView(imports, state, windowType) {
 
 /**
  * Instantiates `wasm` (a compiled Osprey program) against FerroUI (`ferro`, by default `loadFerroUi` from
- * build/ferroui/) and runs it with its view in the element `hostId`. Returns a disposer.
+ * build/ferroui/) and runs it with its view in the element `hostId`. Returns whether the program opened a view.
  */
 export async function mountFerroUi(wasm, { hostId, write = console.log, ferro, abi }) {
   const base = new URL("./build/", import.meta.url);
@@ -319,7 +328,5 @@ export async function mountFerroUi(wasm, { hostId, write = console.log, ferro, a
   state.guest = guestSide(instance.exports);
   instance.exports._start();
   wasi.flush();
-  return () => {
-    if (state.view) ferro.fn("ferro_view_close")(state.view);
-  };
+  return state.view > 0n;
 }

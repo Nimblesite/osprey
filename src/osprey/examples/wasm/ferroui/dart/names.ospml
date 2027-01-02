@@ -1,0 +1,14 @@
+// The FerroUI functions main.dart uses, as one module: a Dart import brings in a module, never a function by itself.
+namespace counter
+
+module Names
+    export window (attributes, children) = ferroviews::window (attributes, children)
+    export stackPanel (attributes, children) = ferroviews::stackPanel (attributes, children)
+    export button (attributes, children) = ferroviews::button (attributes, children)
+    export textBlock attributes = ferroviews::textBlock attributes
+    export title words = ferroviews::title words
+    export spacing points = ferroviews::spacing points
+    export margin sides = ferroviews::margin sides
+    export text words = ferroviews::text words
+    export content words = ferroviews::content words
+    export onClick message = ferroviews::onClick message

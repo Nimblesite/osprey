@@ -35,7 +35,12 @@ export async function compileSource(compiler, runtime, filename, source) {
 
 export async function runSource(module) {
   let output = '';
-  await runModule(module, text => { output += text; });
+  try {
+    await runModule(module, text => { output += text; });
+  } catch (error) {
+    // What it printed before it stopped says why.
+    throw new Error(`${output}${error.message}`);
+  }
   return output;
 }
 

@@ -1,0 +1,9 @@
+# [FERROUI-WASM] The counter of ../osprey.toml with its main file in another syntax.
+[project]
+name = "ferroui-counter-osp"
+source_roots = ["../host.ospml", "main.osp", "../../../../packages/ferroui/src"]
+default_namespace = "counter"
+entry = "../host.ospml"
+
+[modules]
+allow_wildcard_imports = false

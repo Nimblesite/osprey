@@ -1,0 +1,13 @@
+// The names of Osprey Native and Orrery that main.dart uses: a Dart import brings in a module, never a type by itself.
+namespace app
+
+module Names
+    export day (year, month, date) = orrery::Day(year = year, month = month, date = date)
+    export large = ui::Large
+    export body = ui::Body
+    export primary = ui::Primary
+    export playPause = orrery::PlayPause
+    export back = orrery::Back
+    export forward = orrery::Forward
+    export speedChosen = orrery::SpeedChosen
+    export momentChosen = orrery::MomentChosen

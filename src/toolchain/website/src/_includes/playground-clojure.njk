@@ -1,0 +1,25 @@
+{% set strong %}<p><strong>Osprey is strongly typed, and Clojure does not change that:</strong> adding text to a number is an error, and the text is never turned into a number. Underneath, Osprey <a href="/docs/clojure/#strong-types-and-pattern-matching">matches on the type and structure of values</a>, which Clojure has no <code>match</code> for.</p>{% endset %}
+{% set examples = [
+  ["Hello",
+   "<strong>The smallest program.</strong> It puts a value and a sum into a text and prints it. Osprey compiles it to WebAssembly in this page, and nothing is sent to a server.",
+   "write your own text or sum and press Run."],
+  ["Game of Life",
+   "<strong>Conway's Game of Life on an endless board.</strong> The board is a set of living cells, and <code>step</code> works out the next generation in four lines. The glider moves one square down and right every four generations.",
+   "add cells to <code>glider</code>, such as <code>[6 1] [6 2] [6 3]</code>, and press Run."],
+  ["Bank ledger",
+   "<strong>Transfers that succeed or change nothing.</strong> <code>transfer</code> throws when the money or the account is missing. <code>try-transfer</code> catches the error and keeps the ledger as it was, even when an amount is the text <code>\"ten\"</code>.",
+   "give <code>\"bob\"</code> 1000 to start with and press Run."],
+  ["Any shape of data",
+   "<strong>A walk through data nobody declared a type for.</strong> <code>show</code> asks each value what it is and goes into every map, vector and set it finds.",
+   "add a field of your own to <code>order</code>, as deep as you like, and press Run."],
+  ["Strong typing",
+   "<strong>Wrong types are refused, never guessed at.</strong> Text is not added to a number, even when it looks like one. The mistake is found when that line runs, and <code>try</code> can catch it.",
+   "add <code>(println (+ 1 \"2\"))</code> as the last line and press Run. The program stops there with the error."]
+] %}
+{% for label, about, change in examples %}
+<section data-example="{{ label }}" data-syntax="clj" hidden>
+  {{ strong | safe }}
+  <p>{{ about | safe }}</p>
+  <p><strong>Change it:</strong> {{ change | safe }}</p>
+</section>
+{% endfor %}

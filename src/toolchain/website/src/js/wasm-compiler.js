@@ -12,8 +12,11 @@ const $ = (id) => document.getElementById(id);
 
 const selectTab = initTabs(document.querySelector(".view-tabs"));
 const runtime = createCompilerRuntime();
-const split = initSplitter($("splitter"), $("playground-main"), NARROW);
-const APP_PANE_HEIGHT = 358; // the smallest app (300px) under its tabs
+initSplitter($("splitter"), $("playground-main"));
+// A phone shows one thing at a time: the code is a tab beside the output.
+const narrow = matchMedia(NARROW);
+const showCode = () => { if (narrow.matches) selectTab("tab-code"); };
+narrow.addEventListener("change", () => selectTab("tab-output"));
 const FLAVOR_KEYS = Object.keys(FLAVORS);
 const DIAGNOSTIC = /^([^\s:]+):(\d+):(\d+): (.*)$/;
 /** What a syntax opens on, and what Reset brings back. */
@@ -22,8 +25,10 @@ const state = {
   flavor: "ml",
   buffers: Object.fromEntries(FLAVOR_KEYS.map((key) => [key, starter(key).code ?? ""])),
   projects: Object.fromEntries(FLAVOR_KEYS.map((key) => [key, null])),
+  shown: Object.fromEntries(FLAVOR_KEYS.map((key) => [key, null])), // the example each syntax has open
   replaced: null, // the project whose file the reader last wrote over, and the text it held
   busy: false,
+  opening: null, // the run the page starts by itself, until its app appears or the reader does something first
   loading: null, // the example now downloading: its AbortController, and a promise of whether it is shown
   compiler: { kind: "busy", metric: "loading…", banner: "Getting the compiler ready…" },
 };
@@ -61,11 +66,17 @@ function leaveProject(before, after) {
   const { flavor, replaced } = state;
   const ends = (text) => [text.trim().split("\n").at(0), text.trim().split("\n").at(-1)];
   const [[first, last], [nextFirst, nextLast]] = [ends(before), ends(after)];
-  if (state.projects[flavor] && first !== nextFirst && last !== nextLast) {
-    state.replaced = { project: state.projects[flavor], text: before };
+  const open = state.projects[flavor] ?? state.shown[flavor];
+  if (open && first !== nextFirst && last !== nextLast) {
+    state.replaced = { project: state.projects[flavor], shown: state.shown[flavor], text: before };
     state.projects[flavor] = null;
-  } else if (!state.projects[flavor] && replaced?.text === after) state.projects[flavor] = replaced.project;
+    state.shown[flavor] = null;
+  } else if (!open && replaced?.text === after) {
+    state.projects[flavor] = replaced.project;
+    state.shown[flavor] = replaced.shown;
+  }
   $("source-filename").textContent = filename();
+  markShown();
 }
 
 function writeHash() {
@@ -77,7 +88,6 @@ const filename = () => state.projects[state.flavor]?.entryPath ?? FLAVORS[state.
 
 /** Puts the current syntax's source and file name on the page. */
 function showBuffer() {
-  split.restore();
   editor.show(state.buffers[state.flavor], FLAVORS[state.flavor].language);
   $("source-filename").textContent = filename();
 }
@@ -89,7 +99,12 @@ function setStatus(id, baseClass, kind, text) {
 }
 
 const setBanner = (kind, text) => setStatus("banner", "playground-message", kind, text);
-const setMetrics = (kind, text) => setStatus("compile-metrics", "playground-status", kind, text);
+/** What the page is doing, beside its buttons, and under a spinner over the output while it is busy. */
+function setMetrics(kind, text) {
+  setStatus("compile-metrics", "playground-status", kind, text);
+  $("spinner").hidden = kind !== "busy";
+  $("spinner-text").textContent = text;
+}
 
 // `note` replaces the banner only when the compiler can run what it talks about.
 function showCompiler(note) {
@@ -115,7 +130,10 @@ function errorLine(text) {
   row.append(place, ` ${message}`);
   if (row.type) {
     row.type = "button";
-    row.addEventListener("click", () => editor.jumpTo(Number(line), Number(column)));
+    row.addEventListener("click", () => {
+      showCode();
+      editor.jumpTo(Number(line), Number(column));
+    });
   }
   return row;
 }
@@ -153,29 +171,22 @@ function buildProjectPayload(project, source) {
   return { manifest: project.manifest, files };
 }
 
-function parseBundle(raw, preferredEntry) {
-  const [manifest, files] = Array.isArray(raw) ? raw : [raw?.manifest, raw?.files];
+/** An app's `[manifest, files]`, edited at `entryPath`, or else at its last file in this syntax outside its packages. */
+function parseBundle(raw, entryPath) {
+  const [manifest, files] = Array.isArray(raw) ? raw : [];
   if (typeof manifest !== "string" || !Array.isArray(files) || files.length === 0) {
-    throw new Error("Project bundle JSON must be [manifest, [[path, source], ...]].");
+    throw new Error("Project bundle must be [manifest, [[path, source], ...]].");
   }
-  const requested = preferredEntry ?? (Array.isArray(raw) ? null : raw.entryPath);
-  const entry =
-    (requested && files.find(([p]) => p === requested))
-    ?? (requested && files.find(([p]) => p.endsWith(`/${requested.split("/").pop()}`)))
-    ?? files.findLast(([p]) => p.endsWith(".dart") && !p.startsWith("packages/"))
-    ?? files.findLast(([p]) => p.endsWith(".dart"))
-    ?? files.findLast(([p]) => p.endsWith(".ospml"));
-  if (!entry) throw new Error("Project bundle has no .dart or .ospml source files.");
-  const flavor = entry[0].endsWith(".dart") ? "dart" : "ml";
-  return { project: { manifest, files, entryPath: entry[0] }, code: entry[1], flavor };
+  const extension = /\.\w+$/.exec(entryPath)[0];
+  const entry = files.find(([path]) => path === entryPath)
+    ?? files.findLast(([path]) => path.endsWith(extension) && !path.startsWith("packages/"));
+  if (!entry) throw new Error(`Project bundle has no ${extension} source file.`);
+  return { project: { manifest, files, entryPath: entry[0] }, code: entry[1] };
 }
 
-function applyProjectBundle(raw, preferredEntry, label) {
-  const { project, code, flavor } = parseBundle(raw, preferredEntry);
-  if (flavor !== state.flavor) selectFlavor(flavor);
-  state.projects[flavor] = project;
-  state.buffers[flavor] = code;
-  showBuffer();
+function applyProjectBundle(raw, entryPath, label) {
+  const { project, code } = parseBundle(raw, entryPath);
+  showSource(code, project);
   showCompiler(label && `Loaded ${label} (${project.files.length} files, editing ${project.entryPath}). Press Run to compile.`);
 }
 
@@ -197,11 +208,15 @@ function showSource(code, project = null) {
   showBuffer();
 }
 
-// Whatever the reader does next stops a download still under way, so it cannot overwrite their choice.
+// Whatever the reader does next stops a download or the opening run still under way, so it cannot overwrite their choice.
 function cancelLoading() {
-  if (!state.loading) return;
-  state.loading.controller.abort();
-  state.loading = null;
+  if (!state.loading && !state.opening) return;
+  state.loading?.controller.abort();
+  if (state.opening) {
+    state.opening.stopped = true;
+    setBusy(false);
+  }
+  state.loading = state.opening = null;
   showCompiler("Press Run.");
 }
 
@@ -212,13 +227,13 @@ async function presetArrives(preset, url, signal) {
     if (signal.aborted) return false;
     state.loading = null;
     showPreset(preset, content);
+    showAs(preset);
     return true;
   } catch (error) {
     if (signal.aborted) return false;
     state.loading = null;
     const msg = error instanceof Error ? error.message : String(error);
-    showFailure(`Could not load ${preset.label}: ${msg}`, "example not loaded",
-      `Could not load ${preset.label}.${preset.bundleUrl ? " Use Open project… to load it from a file." : ""}`);
+    showFailure(`Could not load ${preset.label}: ${msg}`, "example not loaded", `Could not load ${preset.label}.`);
     return false;
   }
 }
@@ -226,7 +241,10 @@ async function presetArrives(preset, url, signal) {
 function loadPreset(preset) {
   cancelLoading();
   const url = preset.bundleUrl ?? preset.sourceUrl;
-  if (!url) return showSource(preset.code, preset.project ?? null);
+  if (!url) {
+    showSource(preset.code, preset.project ?? null);
+    return showAs(preset);
+  }
   setMetrics("busy", "loading…");
   setBanner("", `Loading ${preset.label}…`);
   const controller = new AbortController();
@@ -244,16 +262,43 @@ async function exampleArrived() {
   }
 }
 
+/** Marks the button of the example that is open, and shows what there is to know about it. */
+function markShown() {
+  const label = state.shown[state.flavor]?.label;
+  for (const button of $("presets").children) button.setAttribute("aria-pressed", String(button.textContent === label));
+  for (const text of $("about").children) {
+    text.hidden = text.dataset.example !== label || (text.dataset.syntax === "clj") !== (state.flavor === "clj");
+  }
+  $("btn-about").disabled = !label;
+  openAbout(false);
+}
+
+/** On a phone the text about the example lies over the code, until the reader closes it. */
+function openAbout(open) {
+  $("about").classList.toggle("is-open", open);
+  $("btn-about").setAttribute("aria-expanded", String(open));
+  $("btn-about").textContent = open ? "Close" : "About";
+}
+
+function showAs(preset) {
+  state.shown[state.flavor] = preset;
+  markShown();
+}
+
 function renderPresets() {
   const buttons = FLAVORS[state.flavor].presets.map((preset) => {
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = preset.label;
     if (preset.description) button.title = preset.description;
-    button.addEventListener("click", () => loadPreset(preset));
+    button.addEventListener("click", () => {
+      showCode();
+      loadPreset(preset);
+    });
     return button;
   });
   $("presets").replaceChildren(...buttons);
+  markShown();
 }
 
 function selectFlavor(nextFlavor) {
@@ -262,6 +307,7 @@ function selectFlavor(nextFlavor) {
   state.buffers[state.flavor] = editor.value();
   state.flavor = nextFlavor;
   showFlavor();
+  showCode();
 }
 
 function showFlavor() {
@@ -271,11 +317,24 @@ function showFlavor() {
   if (!state.buffers[state.flavor]) loadPreset(starter(state.flavor));
 }
 
-/** Opens the App tab, with room for the app on a phone. */
+/** Opens the App tab, unless the page started this run by itself and the reader is at the code. */
 function showApp(status) {
-  selectTab("tab-ferroui");
-  split.fit(APP_PANE_HEIGHT);
+  if (!state.opening || $("tab-code").getAttribute("aria-selected") !== "true") selectTab("tab-ferroui");
+  state.opening = null;
   $("ferroui-status").textContent = status;
+}
+
+/** Runs a program on FerroUI, and says whether it drew an app. One that only calls the library has an output instead. */
+async function mountsApp(result, filename, uiTarget) {
+  showApp("Mounting FerroUI WebAssembly host…");
+  if (!(await runtime.mountFerroUi(result, uiTarget))) {
+    $("ferroui-status").textContent = "This program drew nothing. What it printed is in the Output tab.";
+    return false;
+  }
+  $("ferroui-status").textContent = `FerroUI running (${result.byteLength.toLocaleString()} bytes Wasm).`;
+  setMetrics("ok", `compiled in ${result.compileMs.toFixed(0)} ms · FerroUI live`);
+  setBanner("ok", `Compiled ${filename} and mounted FerroUI on WebAssembly.`);
+  return true;
 }
 
 async function handleRunResult(result, filename) {
@@ -312,55 +371,73 @@ async function handleRunResult(result, filename) {
     setBanner("ok", `Compiled and started ${filename} in a bounded browser worker.`);
     return;
   }
-  if (result.mode === "host") {
-    showApp("Mounting FerroUI WebAssembly host…");
-    await runtime.mountFerroUi(result, uiTarget);
-    $("ferroui-status").textContent = `FerroUI running (${result.byteLength.toLocaleString()} bytes Wasm).`;
-    setMetrics("ok", `compiled in ${result.compileMs.toFixed(0)} ms · FerroUI live`);
-    setBanner("ok", `Compiled ${filename} and mounted FerroUI on WebAssembly.`);
-    return;
-  }
+  if (result.mode === "host" && await mountsApp(result, filename, uiTarget)) return;
   runtime.stopGuest("Switched to console run.");
   selectTab("tab-output");
-  setOutput(result.output || "(program produced no output)");
-  setMetrics("ok", `compiled ${result.compileMs.toFixed(0)} ms · ran ${result.runMs.toFixed(1)} ms · ${result.byteLength.toLocaleString()} B`);
+  setOutput(result.output || stdout || "(program produced no output)");
+  const ran = result.runMs === undefined ? "" : `ran ${result.runMs.toFixed(1)} ms · `;
+  setMetrics("ok", `compiled ${result.compileMs.toFixed(0)} ms · ${ran}${result.byteLength.toLocaleString()} B`);
   setBanner("ok", `Compiled and ran ${filename} in your browser.`);
 }
 
-async function execute(action) {
-  if (state.busy || !(await exampleArrived())) return;
+/** Runs what the page opened on, unless the reader has already done something. */
+async function runOpening() {
+  const { opening } = state;
+  if (!opening || !(state.loading || state.shown[state.flavor])) return;
+  const focused = document.activeElement;
+  await execute("run", opening);
+  // The app takes the keyboard as it starts; nobody pressed anything, so it goes back.
+  if (document.activeElement?.tagName === "IFRAME") {
+    document.activeElement.blur();
+    focused?.focus({ preventScroll: true });
+  }
+  if (state.opening === opening) state.opening = null;
+}
+
+/** What the compiler gets: the source in the editor, with the other files of its project. */
+function jobFor(action) {
   const activeProject = state.projects[state.flavor];
-  const file = filename();
   const source = editor.value();
   state.buffers[state.flavor] = source;
   if (!activeProject) writeHash();
-  const project = buildProjectPayload(activeProject, source);
-  let failed = "Compilation failed for";
-  setBusy(true);
-  setMetrics("busy", action === "run" ? "compiling & running…" : "compiling…");
-  setBanner("", `Compiling ${file} in WebAssembly…`);
+  return { type: action, filename: filename(), source, project: buildProjectPayload(activeProject, source) };
+}
 
+async function compileAndShow(job, opening) {
+  let failed = "Compilation failed for";
   try {
-    const result = await runtime.callCompiler({ type: action, filename: file, source, project });
+    const result = await runtime.callCompiler(job);
+    if (opening?.stopped) return;
     $("wasm-meta").textContent = formatModuleInfo(result);
     failed = "Could not run";
-    await handleRunResult(result, file);
+    await handleRunResult(result, job.filename);
   } catch (error) {
-    selectTab("tab-output");
-    setOutput(error instanceof Error ? error.message : String(error), true);
-    setMetrics("err", "error");
-    setBanner("warn", `${failed} ${file}.`);
-  } finally {
-    setBusy(false);
+    if (opening?.stopped) return;
+    showFailure(error instanceof Error ? error.message : String(error), "error", `${failed} ${job.filename}.`);
   }
 }
 
-/** Swaps the textarea for Monaco, keeping what it holds; without Monaco the textarea stays. */
+async function execute(action, opening = null) {
+  if (state.busy) return;
+  state.opening = opening;
+  if (!(await exampleArrived())) return;
+  const job = jobFor(action);
+  setBusy(true);
+  if (narrow.matches && !opening) selectTab("tab-output");
+  setMetrics("busy", action === "run" ? "compiling & running…" : "compiling…");
+  setBanner("", `Compiling ${job.filename} in WebAssembly…`);
+  await compileAndShow(job, opening);
+  if (!opening?.stopped) setBusy(false);
+}
+
+/** Swaps the textarea for Monaco, which shows the page's own copy of the source; without Monaco the textarea stays. */
 async function mountMonaco() {
   try {
     editor = await monacoEditor($("editor"), {
-      ...edits, value: () => editor.value(), language: () => FLAVORS[state.flavor].language,
+      ...edits, value: () => state.buffers[state.flavor], language: () => FLAVORS[state.flavor].language,
     });
+    // An example may have arrived between the two editors.
+    if (editor.value() !== state.buffers[state.flavor]) showBuffer();
   } catch (error) {
     console.warn("The playground runs with its plain editor:", error);
   }
@@ -373,31 +450,23 @@ async function boot() {
     state.buffers[shared.flavor] = shared.code;
   }
   showFlavor();
+  // A shared link's program waits for Run: the reader has not seen it yet.
+  if (!shared) state.opening = { stopped: false };
+  else showCode();
 
   for (const [id, fn] of [
     ...FLAVOR_KEYS.map((key) => [`flavor-${key}`, () => selectFlavor(key)]),
     ["btn-run", () => execute("run")],
     ["btn-compile", () => execute("compile")],
+    ["btn-about", () => openAbout($("btn-about").getAttribute("aria-expanded") !== "true")],
     ["btn-clear", () => setOutput("")],
-    ["btn-open-bundle", () => $("bundle-input").click()],
   ]) {
     $(id).addEventListener("click", fn);
   }
-  $("bundle-input").addEventListener("change", async (event) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
-    cancelLoading();
-    try {
-      applyProjectBundle(JSON.parse(await file.text()), null, file.name);
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      showFailure(`Could not open ${file.name}: ${msg}`, "invalid bundle", `Invalid project bundle: ${file.name}`);
-    }
-  });
   $("btn-reset").addEventListener("click", () => {
     cancelLoading();
     runtime.stopGuest("Reset to starter example.");
+    showCode();
     setOutput("Reset to the starter example.");
     showCompiler("Press Run.");
     loadPreset(starter(state.flavor));
@@ -410,7 +479,7 @@ async function boot() {
     await mounted;
     state.compiler = { kind: "ok", metric: "ready", banner: "Compiler ready in your browser. Press Run." };
     if (!state.loading && !$("output-text").classList.contains("is-err")) showCompiler();
-    if (!state.busy && $("output-text").textContent.startsWith("Getting")) setOutput("Press Run, or Ctrl+Enter (⌘+Enter on a Mac).");
+    await runOpening();
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     state.compiler = { kind: "err", metric: "load failed", banner: `Could not load the browser compiler: ${message}` };

@@ -13,8 +13,7 @@ import { DateTime } from "luxon";
 import { renderToString as renderTypeDiagram } from "typediagram-core";
 // Shared by the syntaxhighlight plugin, the transform below, and the browser
 // studio page — one grammar, one colour scheme for the language.
-import { ospreyGrammar } from "./src/js/osprey-grammar.mjs";
-import { ospreyMlGrammar } from "./src/js/wasm-compiler-presets.mjs";
+import { ospreyGrammar, ospreyMlGrammar } from "./src/js/osprey-grammar.mjs";
 import videos from "./lib/videos.mjs";
 import {
   decodeEntities,
@@ -33,7 +32,7 @@ const SITE_URL = "https://www.ospreylang.dev";
 const AUTHOR_URL = "https://www.christianfindlay.com/";
 
 // What the playground's Monaco editor loads, of the 100 MB package.
-const MONACO = ["loader.js", "base", "editor", "basic-languages/dart", "basic-languages/python"];
+const MONACO = ["loader.js", "base", "editor", "basic-languages/clojure", "basic-languages/dart", "basic-languages/python"];
 
 function copyBrowserLibraries(config) {
   for (const part of MONACO) {
@@ -317,10 +316,9 @@ export default function (eleventyConfig) {
     "browser-compiler.mjs",
     "ferroui-host.mjs",
     "build/ferroui-abi.json",
-    "build/ferroui-counter.json",
     "build/ferroui",
     "build/flutter-counter.json",
-    "build/orrery.json",
+    ...["ml", "dart", "osp", "py"].flatMap((syntax) => [`build/orrery-${syntax}.json`, `build/counter-${syntax}.json`]),
     "build/osprey-browser.wasm",
     "build/osprey_runtime_wasm_arc.wasm",
   ]) {
@@ -329,7 +327,7 @@ export default function (eleventyConfig) {
     eleventyConfig.addPassthroughCopy({ [source]: `wasm/${name}` });
   }
   // The playground's "Install (tested)" presets are the install test itself, in each flavor.
-  for (const extension of ["ospml", "osp", "py"]) {
+  for (const extension of ["ospml", "dart", "osp", "py"]) {
     const name = `install.test.${extension}`;
     eleventyConfig.addPassthroughCopy({ [`../../osprey/tests/effects/install/${name}`]: `playground/samples/${name}` });
   }

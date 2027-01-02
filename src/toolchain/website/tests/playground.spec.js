@@ -2,6 +2,7 @@
 // and running Osprey ML and Dart sends nothing to any server, the retired fly.io compiler included.
 // browser-compiler.spec.js covers what it compiles; moved-pages.spec.js the /wasm/compiler/ redirect.
 const { test, expect, scaledTimeout, expectSource, typeSource, paintedColours } = require("./helpers");
+const { appOpened } = require("./ferroui");
 
 /** Every request the page makes that leaves the site, and every compile or run request anywhere. */
 function watchServers(page) {
@@ -18,8 +19,15 @@ function watchServers(page) {
 // What the playground opens on, and Reset brings back.
 const STARTER = /^\/\/ Orrery: the real solar system, in Osprey Native\./;
 
+/** The page is ready once the app it opens on runs. */
 async function ready(page) {
-  await expect(page.locator("#banner")).toContainText("Compiler ready in your browser", { timeout: scaledTimeout(45_000) });
+  await appOpened(page);
+}
+
+/** A shared link's program waits for Run. */
+async function linkReady(page) {
+  await expect(page.locator("#banner")).toHaveText("Compiler ready in your browser. Press Run.", { timeout: scaledTimeout(45_000) });
+  await expect(page.locator("#ferroui-status")).not.toContainText("FerroUI running");
 }
 
 async function runs(page, flavor, filename, source, expected) {
@@ -56,19 +64,24 @@ async function expectSourceFits(page) {
   expect(clipped, "the example fits the screen's width").toBeLessThanOrEqual(1);
 }
 
-test("a phone shows the editor first and brings the output into view on Run @safari", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/playground/");
-  await expect(page.locator("#output-text")).toContainText(/Getting the compiler ready|Press Run/);
+async function expectPhoneControls(page) {
   const editor = await page.locator("#editor").boundingBox();
   expect(editor.y, "the editor starts in the top half of the screen").toBeLessThan(422);
-  for (const id of ["flavor-ml", "flavor-py", "btn-run"]) {
+  for (const id of ["flavor-ml", "flavor-py", "flavor-clj", "btn-run"]) {
     const box = await page.locator(`#${id}`).boundingBox();
     expect(box.height, `${id} is big enough to tap`).toBeGreaterThanOrEqual(40);
   }
+}
+
+test("a phone shows the editor first and brings the output into view on Run @safari", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/playground/");
+  await expect(page.locator("#spinner"), "it says at once that it is working").toBeVisible();
+  await page.getByRole("tab", { name: "Code" }).click();
+  await expectPhoneControls(page);
   await expectSourceFits(page);
   await ready(page);
-  await expect(page.locator("#output-text")).toContainText("Press Run");
+  await expect(page.locator("#spinner")).toBeHidden();
   await page.locator("#presets").getByRole("button", { name: "Hello" }).click();
   await expectSourceFits(page);
   await page.locator("#btn-run").click();
@@ -103,7 +116,7 @@ test("the install test runs as a preset in ML, Default and Python, as the old pl
 test("a shared link opens on its flavor and source, and Run writes the link", async ({ page }) => {
   const source = "void main() {\n  print('shared=${6 * 7}');\n}\n";
   await page.goto(`/playground/#dart/${encodeURIComponent(source)}`);
-  await ready(page);
+  await linkReady(page);
   await expect(page.locator("#flavor-dart")).toHaveAttribute("aria-pressed", "true");
   await expectSource(page, source);
   await page.locator("#btn-run").click();
@@ -118,7 +131,7 @@ test("a shared link opens on its flavor and source, and Run writes the link", as
 test("an old playground link opens its Default source, and a malformed link opens the starter", async ({ page }) => {
   const source = 'print("old link")\n';
   await page.goto(`/playground/#${encodeURIComponent(source)}`);
-  await ready(page);
+  await linkReady(page);
   await expect(page.locator("#flavor-osp")).toHaveAttribute("aria-pressed", "true");
   await expectSource(page, source);
   await page.goto("/playground/#ml/%E0%A4%A");
@@ -152,7 +165,7 @@ test("a compiler that cannot load says so where the output would be, and the key
   await expect(page.locator("#banner")).toContainText("Could not load the browser compiler");
   await expect(page.locator("#output-text")).toContainText("The compiler did not load");
   await expect(page.locator("#editor .view-lines")).toContainText("Orrery");
-  await page.locator("#btn-open-bundle").focus();
+  await page.locator("#presets button").last().focus();
   await page.keyboard.press("Tab");
   await expect(page.locator("#btn-reset")).toBeFocused();
 });
@@ -187,7 +200,7 @@ test("Run pressed while an example downloads runs that example, never the one be
 for (const [choice, choose, expected] of [
   ["typing", (page) => typeSource(page, 'print "mine"\n'), 'print "mine"\n'],
   ["another example", (page) => page.locator("#presets").getByRole("button", { name: "Effects & match" }).click(), /effect Audit/],
-  ["another syntax", (page) => page.locator("#flavor-py").click(), /def greet/],
+  ["another syntax", (page) => page.locator("#flavor-py").click(), /^# osprey: flavor=python\n# osprey: namespace=app\n# Orrery/],
   ["Reset", (page) => page.locator("#btn-reset").click(), STARTER],
 ]) {
   for (const waiting of [false, true]) test(`${choice} while an example downloads${waiting ? " and Run waits for it" : ""} is kept, and the download stops`, async ({ page }) => {
@@ -207,21 +220,22 @@ for (const [choice, choose, expected] of [
     release();
     await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 200)));
     await expectSource(page, expected);
-    await expect(page.locator("#banner")).toHaveText(choice === "Reset" ? "Compiler ready in your browser. Press Run." : "Press Run.");
-    await expect(page.locator("#output-text"), "the cancelled Run ran nothing").toContainText(choice === "Reset" ? "Reset to the starter" : "Press Run");
+    await expect(page.locator("#banner")).toHaveText(["Reset", "another syntax"].includes(choice) ? "Compiler ready in your browser. Press Run." : "Press Run.");
+    await expect(page.locator("#output-text"), "the cancelled Run ran nothing").toHaveText(choice === "Reset" ? "Reset to the starter example." : "");
   });
 }
 
 test("an example that is not a project says it could not load, and Run works again", async ({ page }) => {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.route(/flutter-counter\.json/, (route) => route.fulfill({ json: { manifest: "x", files: [["a.txt", "b"]] } }));
+  await page.route(/counter-dart\.json/, (route) => route.fulfill({ json: ["x", [["a.txt", "b"]]] }));
   await page.goto("/playground/");
   await ready(page);
   await page.locator("#flavor-dart").click();
-  await page.locator("#presets").getByRole("button", { name: "Flosprey Counter" }).click();
-  await expect(page.locator("#banner")).toHaveText("Could not load Flosprey Counter. Use Open project… to load it from a file.");
-  await expect(page.locator("#output-text")).toContainText("Project bundle has no .dart or .ospml source files.");
+  await page.locator("#presets").getByRole("button", { name: "Hello" }).click();
+  await page.locator("#presets").getByRole("button", { name: "Counter app" }).click();
+  await expect(page.locator("#banner")).toHaveText("Could not load Counter app.");
+  await expect(page.locator("#output-text")).toContainText("Project bundle has no .dart source file.");
   await page.locator("#btn-run").click();
   await expect(page.locator("#output-text")).toContainText("Hello from Dart on WebAssembly!", { timeout: scaledTimeout(30_000) });
   expect(errors).toEqual([]);
@@ -257,7 +271,7 @@ test("the editor is Monaco from this site, coloured in every syntax, with the fi
   await ready(page);
   expect(new Set(scripts)).toEqual(new Set(["localhost"]));
   await expect(page.locator("#editor .line-numbers").first()).toHaveText("1");
-  for (const flavor of ["ml", "dart", "osp", "py"]) {
+  for (const flavor of ["ml", "dart", "osp", "py", "clj"]) {
     await page.locator(`#flavor-${flavor}`).click();
     await expect.poll(() => paintedColours(page.locator('#editor .view-line span[class*="mtk"]')), { message: flavor }).toBeGreaterThan(1);
   }
@@ -291,22 +305,43 @@ async function dragSplitter(page, dx, dy) {
   await page.mouse.up();
 }
 
-for (const [name, viewport, side] of [["wide", { width: 1440, height: 900 }, "width"], ["phone", { width: 390, height: 844 }, "height"]]) {
-  test(`the splitter resizes the editor on a ${name} screen, by pointer and by keyboard`, async ({ page }) => {
-    await page.setViewportSize(viewport);
-    await page.goto("/playground/");
-    await ready(page);
-    const size = async () => (await page.locator("#editor").boundingBox())[side];
-    const before = await size();
-    await dragSplitter(page, side === "width" ? -200 : 0, side === "width" ? 0 : -100);
-    const dragged = await size();
-    const footer = await page.locator("#banner").boundingBox();
-    expect(footer.y + footer.height, "the message line stays on the screen").toBeLessThanOrEqual(viewport.height);
-    expect(before - dragged).toBeGreaterThan(side === "width" ? 190 : 90);
-    await page.locator("#splitter").press(side === "width" ? "ArrowRight" : "ArrowDown");
-    expect(await size()).toBeGreaterThan(dragged);
-  });
+test("the splitter resizes the editor, by pointer and by keyboard", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/playground/");
+  await ready(page);
+  const width = async () => (await page.locator("#editor").boundingBox()).width;
+  const before = await width();
+  await dragSplitter(page, -200, 0);
+  const dragged = await width();
+  expect(before - dragged).toBeGreaterThan(190);
+  await page.locator("#splitter").press("ArrowRight");
+  expect(await width()).toBeGreaterThan(dragged);
+});
+
+async function followErrorToCode(page) {
+  await typeSource(page, "print (nope 3)\n");
+  await page.locator("#btn-run").click();
+  await page.locator("#output-text button.error-line").click({ timeout: scaledTimeout(30_000) });
+  await expect(page.locator(".highlighted-error-line").first(), "a mistake leads back to its line").toBeVisible();
 }
+
+test("a phone gives the code, the output and the app the whole screen in turn @safari", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto("/playground/");
+  await ready(page);
+  const height = async (id) => (await page.locator(id).boundingBox())?.height ?? 0;
+  expect(await height("#panel-ferroui"), "the app").toBeGreaterThan(330);
+  expect(await height("#editor"), "the code is away").toBe(0);
+  await page.getByRole("tab", { name: "Code" }).click();
+  expect(await height("#editor"), "the code").toBeGreaterThan(330);
+  await expect(page.locator("#panel-ferroui")).toBeHidden();
+  await page.locator("#btn-run").click();
+  await expect(page.locator("#spinner"), "Run turns to the result").toBeVisible();
+  await ready(page);
+  await page.locator("#presets").getByRole("button", { name: "Counter app" }).click();
+  expect(await height("#editor"), "an example opens on its code").toBeGreaterThan(330);
+  await followErrorToCode(page);
+});
 
 test("the playground still edits and runs when Monaco cannot load", async ({ page }) => {
   await page.route(/monaco/, (route) => route.abort());

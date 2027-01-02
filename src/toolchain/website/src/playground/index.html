@@ -13,13 +13,12 @@ date: "git Last Modified"
   <div class="playground-main" id="playground-main">
     <div class="playground-pane">
       <div class="playground-header">
-        <span>Osprey Editor</span>
-        <span class="playground-badge">⚡ Playground</span>
         <div class="flavor-toggle" role="group" aria-label="Syntax">
           <button type="button" id="flavor-ml" aria-pressed="true">ML</button>
           <button type="button" id="flavor-dart" aria-pressed="false">Dart</button>
           <button type="button" id="flavor-osp" aria-pressed="false">Default</button>
           <button type="button" id="flavor-py" aria-pressed="false">Python</button>
+          <button type="button" id="flavor-clj" aria-pressed="false">Clojure</button>
         </div>
         <span id="compile-metrics" class="playground-status busy">loading…</span>
         <button type="button" id="btn-compile">Compile</button>
@@ -27,27 +26,60 @@ date: "git Last Modified"
       </div>
       <div class="playground-files">
         <div id="presets" role="group" aria-label="Examples"></div>
-        <span id="source-filename">main.ospml</span>
-        <button type="button" id="btn-open-bundle">Open project…</button>
-        <input type="file" id="bundle-input" class="sr-only" tabindex="-1" accept=".json,application/json" aria-label="Open project bundle JSON">
-        <button type="button" id="btn-reset">Reset</button>
+        <button type="button" id="btn-about" aria-expanded="false" aria-controls="about">About</button>
+        <button type="button" id="btn-reset" aria-label="Reset code" title="Reset code">↺</button>
+      </div>
+      <div id="about" class="playground-about" role="region" aria-label="About this example">
+        <section data-example="Orrery" hidden>
+          <p><strong>The solar system, drawn by libraries.</strong> This file says what the screen shows. Its <code>Ui</code> comes from <a href="https://ospreynative.dev/">Osprey Native</a>, and <a href="https://github.com/Nimblesite/osprey/tree/main/src/osprey/packages/ferroui">FerroUI</a> draws it here in the browser. The planets' positions are worked out from NASA JPL's orbital elements.</p>
+          <p><strong>Change it:</strong> set <code>opening</code> to your birthday, or <code>pace</code> to 365, and press Run.</p>
+          <p><strong>Use other libraries:</strong> open Counter app to see FerroUI without Osprey Native. Outside the browser, Osprey Native draws with each system's own controls, and <a href="/docs/package-manager/">the package manager</a> adds other libraries.</p>
+        </section>
+        <section data-example="Counter app" hidden>
+          <p><strong>A counter that calls a UI library directly.</strong> <code>view</code> lists FerroUI's elements for the current count. Each click sends a message to <code>respond</code>, which gives the next count, and the view is drawn again.</p>
+          <p><strong>Change it:</strong> make <code>respond</code> add 10, or put a new title in <code>view</code>, and press Run.</p>
+        </section>
+        <section data-example="Hello" hidden>
+          <p><strong>The smallest program.</strong> It puts a value and a sum into a text and prints it. Osprey compiles it to WebAssembly in this page, and nothing is sent to a server.</p>
+          <p><strong>Change it:</strong> write your own text or sum between the quotes and press Run.</p>
+        </section>
+        <section data-example="Test with fakes" hidden>
+          <p><strong>Test a package installer without a network or disk.</strong> The installer requests downloads and files through <a href="/docs/effects/">effects</a>. Each test supplies a fake.</p>
+          <p><strong>Change it:</strong> change a value that a test expects and press Run to see that test fail.</p>
+        </section>
+        <section data-example="Effects &amp; match" hidden>
+          <p><strong>A log whose destination the caller picks.</strong> The program sends each line to <code>Audit</code>, and the code that runs it decides where the lines go. <code>tag</code> chooses a label for each severity.</p>
+          <p><strong>Change it:</strong> add a third severity, such as <code>Debug</code>, and press Run. The compiler names the match that has no answer for it.</p>
+        </section>
+        <section data-example="Call the page" hidden>
+          <p><strong>Osprey and JavaScript talking to each other.</strong> The program calls <code>osprey_web_render</code>, a JavaScript function of this page, which shows the message in the App tab. The page can send events back through <code>osprey_web_dispatch</code>.</p>
+          <p><strong>Change it:</strong> replace <code>ready</code> with your own message and press Run.</p>
+        </section>
+        <section data-example="Call a library" hidden>
+          <p><strong>Calling C functions from Osprey.</strong> The program asks FerroUI's C library for its version and the fingerprint of its functions, and prints both in the Output tab. It draws nothing.</p>
+          <p><strong>Change it:</strong> print only the version, or add words around the numbers, and press Run. <a href="/docs/c-abi/">How Osprey calls C</a> shows how to use a library of your own.</p>
+        </section>
+{% include "playground-clojure.njk" %}
       </div>
       <div id="editor"><textarea id="source-code" aria-label="Source code" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea></div>
     </div>
 
-    <div id="splitter" role="separator" tabindex="0" aria-label="Resize the editor and the output" aria-orientation="vertical" aria-valuemin="15" aria-valuemax="85" aria-valuenow="60"></div>
+    <div id="splitter" role="separator" tabindex="0" aria-label="Resize the editor and the output" aria-orientation="vertical" aria-valuemin="15" aria-valuemax="85" aria-valuenow="50"></div>
 
     <div class="playground-pane">
       <div class="playground-header">
         <div class="view-tabs" role="tablist" aria-label="Output views">
+          <button type="button" id="tab-code" role="tab" aria-controls="editor" aria-selected="false" tabindex="-1">Code</button>
           <button type="button" id="tab-output" role="tab" aria-controls="panel-output" aria-selected="true" tabindex="0">Output</button>
           <button type="button" id="tab-ferroui" role="tab" aria-controls="panel-ferroui" aria-selected="false" tabindex="-1">App</button>
           <button type="button" id="tab-wasm" role="tab" aria-controls="panel-wasm" aria-selected="false" tabindex="-1">WebAssembly</button>
         </div>
         <button type="button" id="btn-clear">Clear</button>
       </div>
+      <div class="playground-views">
+      <div id="spinner" class="playground-spinner" aria-hidden="true"><span id="spinner-text">loading…</span></div>
       <div id="panel-output" class="compiler-panel" role="tabpanel" aria-labelledby="tab-output">
-        <pre id="output-text" class="compiler-output">Getting the compiler ready…</pre>
+        <pre id="output-text" class="compiler-output"></pre>
       </div>
       <div id="panel-ferroui" class="compiler-panel" role="tabpanel" aria-labelledby="tab-ferroui" hidden>
         <div id="ferroui-stage" class="ferroui-stage">
@@ -58,11 +90,12 @@ date: "git Last Modified"
       <div id="panel-wasm" class="compiler-panel" role="tabpanel" aria-labelledby="tab-wasm" hidden>
         <pre id="wasm-meta" class="compiler-output">Compile a program to see what is inside its WebAssembly file.</pre>
       </div>
+      </div>
     </div>
   </div>
   <div class="playground-footer">
     <span id="banner" class="playground-message" role="status" aria-live="polite">Getting the compiler ready…</span>
-    <span><a href="/docs/flavors/">Syntaxes</a> · <a href="/wasm/">Database demo</a></span>
+    <span><span id="source-filename">main.ospml</span> · <a href="/docs/flavors/">Syntaxes</a> · <a href="/wasm/">Database demo</a></span>
   </div>
 </section>
 

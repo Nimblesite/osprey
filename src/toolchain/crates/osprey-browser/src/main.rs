@@ -23,7 +23,7 @@ fn main() -> ExitCode {
 fn run(input: &mut impl Read, output: &mut impl Write) -> Result<(), String> {
     let (runtime, filename, source) = read_request(input).map_err(|error| error.to_string())?;
     let wasm = match filename.as_str() {
-        "main.ospml" | "main.dart" | "main.osp" | "main.py" | "main.ts" => {
+        "main.ospml" | "main.dart" | "main.osp" | "main.py" | "main.ts" | "main.clj" => {
             compile(&runtime, &filename, source)
         }
         "project.json" => project::compile(&runtime, &source),

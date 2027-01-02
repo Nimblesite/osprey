@@ -92,10 +92,10 @@ function addOsprey(monaco) {
   });
 }
 
-/** Keeps the editor as large as `host`, without a minimap and with wrapped lines on a phone. */
+/** Keeps the editor as large as `host`, with wrapped lines on a phone. */
 function fitTo(host, editor) {
   const narrow = matchMedia(NARROW);
-  const fit = () => editor.updateOptions({ wordWrap: narrow.matches ? "on" : "off", minimap: { enabled: !narrow.matches } });
+  const fit = () => editor.updateOptions({ wordWrap: narrow.matches ? "on" : "off" });
   fit();
   narrow.addEventListener("change", fit);
   // In the next frame: resizing inside the observer's own callback is an error in WebKit.
@@ -126,7 +126,7 @@ function monacoCalls(monaco, editor, onEdit) {
 export async function monacoEditor(host, { value, language, onEdit, onRun }) {
   const monaco = await loadMonaco();
   addOsprey(monaco);
-  const options = { value: value(), language: language(), theme: "vs-dark", ariaLabel: "Source code" };
+  const options = { value: value(), language: language(), theme: "vs-dark", minimap: { enabled: false }, fontFamily: "Menlo, Monaco, Consolas, monospace", ariaLabel: "Source code" };
   host.replaceChildren();
   const editor = monaco.editor.create(host, options);
   fitTo(host, editor);
