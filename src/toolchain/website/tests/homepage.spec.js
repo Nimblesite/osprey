@@ -1,13 +1,12 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { readFile } = require("node:fs/promises");
 const { execFileSync } = require("node:child_process");
 const { test, expect, VIEWPORTS, collectProblems, scaledTimeout, executeExample, exampleResult, openInstallation } = require("./helpers");
 const hero = require("../src/_data/heroExample.json");
 async function verifyHeroExample(page, flavor, source, file) {
   expect(await executeExample(source, file)).toBe(`${hero.output}\n`);
   expect(hero.output).toBe("Welcome, ada@example.com\nTry again later: offline");
-  expect(await readFile(path.join(path.dirname(file), "users.txt"), "utf8")).toBe("ada@example.com");
+  expect(fs.readFileSync(path.join(path.dirname(file), "users.txt"), "utf8")).toBe("ada@example.com");
   const ask = flavor === "python" ? "add_user" : "addUser";
   await page.getByRole("button", { name: "Remove database handler" }).click();
   const unhandled = await page.locator(".sources pre:visible").textContent();
@@ -113,7 +112,7 @@ test.describe("homepage flight and source examples", () => {
     const output = await executeExample(await page.locator("pre > code.language-python").first().textContent(), file);
     expect(output).toBe("alice: 0 is none\nbob: 12 is low\ncarol: 80 is high\n");
     expect(execFileSync("python3", [file], { encoding: "utf8" })).toBe(output);
-    const example = await readFile(path.resolve("../../osprey/examples/python/interop.osp"), "utf8");
+    const example = fs.readFileSync(path.resolve("../../osprey/examples/python/interop.osp"), "utf8");
     expect(`${await page.locator("pre > code.language-osprey").textContent()}\n`).toBe(example);
   });
 
@@ -405,7 +404,7 @@ test("the homepage presents Osprey Native in one panel with the showcase film an
   for (const rival of ["Flutter", "React Native", "Compose Multiplatform"]) expect(messaging).toContain(rival);
 });
 test("the README's effects example runs, and is rejected without its real database", async ({}, testInfo) => {
-  const readme = await readFile(path.resolve("../../../README.md"), "utf8");
+  const readme = fs.readFileSync(path.resolve("../../../README.md"), "utf8");
   const source = readme.match(/```osprey\n([\s\S]*?)\n```/)[1];
   expect(readme).toContain("## Typed algebraic effects: code asks, handlers decide");
   expect(readme).toContain("Osprey has typed effects.");
@@ -476,17 +475,13 @@ test("the homepage has just the language and a single app showcase", async ({ pa
   for (const path of ["/benchmarks/", "/docs/package-manager/"]) await expect(panels.last().locator(`a[href="${path}"]`)).toBeVisible();
   await expect(page.locator(".home h1, .home h2")).toHaveCount(3);
   const words = (locator) => locator.evaluate((el) => el.innerText.split(/\s+/).filter(Boolean).length);
-  expect(await words(page.locator(".hero-description"))).toBeLessThan(55);
-  expect(await words(page.locator(".pillars-grid"))).toBeLessThan(95);
-  expect(await words(panels.last()), "one short answer each, not a second pitch").toBeLessThan(240);
-  expect(await words(page.locator("#showcase"))).toBeLessThan(95);
+  for (const [part, most] of [[".hero-description", 55], [".pillars-grid", 95], ["#language", 240], ["#showcase", 95]]) expect(await words(page.locator(part)), `${part} stays short`).toBeLessThan(most);
 });
 
 // Safari draws no tab icon from a 1024-pixel PNG, and every browser asks for
 // /favicon.ico whatever the page links: the site serves small square icons.
 test("the tab and home-screen icons are small, square and served", async ({ page, request }) => {
   await page.goto("/");
-  const sizes = { "/favicon.ico": [16, 32, 48] };
   const icon = await page.locator('link[rel="icon"]').getAttribute("href");
   const touch = await page.locator('link[rel="apple-touch-icon"]').getAttribute("href");
   expect(icon).toMatch(/^\/assets\/images\/favicon-32\.png\?v=[0-9a-f]{12}$/);
@@ -500,5 +495,5 @@ test("the tab and home-screen icons are small, square and served", async ({ page
   expect(ico.status()).toBe(200);
   const body = await ico.body();
   expect(body.readUInt16LE(2)).toBe(1);
-  expect([...Array(body.readUInt16LE(4)).keys()].map((i) => body.readUInt8(6 + 16 * i))).toEqual(sizes["/favicon.ico"]);
+  expect([...Array(body.readUInt16LE(4)).keys()].map((i) => body.readUInt8(6 + 16 * i))).toEqual([16, 32, 48]);
 });
