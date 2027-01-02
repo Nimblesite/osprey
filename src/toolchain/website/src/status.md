@@ -38,7 +38,7 @@ Every published version is listed on the [Releases](/docs/releases/) page. For h
 
 ## Implemented foundations
 
-- Open [syntax flavors](/docs/flavors/): Default (`.osp`), ML (`.ospml`), Python (`.py`) and TypeScript (`.ts`) today, all parsed into the same syntax tree. Dart is in preview
+- Open [syntax flavors](/docs/flavors/): Default (`.osp`), ML (`.ospml`), Python (`.py`) and TypeScript (`.ts`) today, all parsed into the same syntax tree. Dart and [Clojure](/docs/clojure/) are in preview
 - Hindley–Milner type inference, algebraic data types and exhaustive pattern
   matching for supported patterns
 - User-defined generics, declaration-site variance, generic effects and explicit

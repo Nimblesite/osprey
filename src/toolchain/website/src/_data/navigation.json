@@ -73,12 +73,28 @@
           "url": "/docs/flavors/"
         },
         {
-          "text": "Dart flavor",
+          "text": "Default",
+          "url": "/docs/default/"
+        },
+        {
+          "text": "ML",
+          "url": "/docs/ml/"
+        },
+        {
+          "text": "Python",
+          "url": "/docs/python/"
+        },
+        {
+          "text": "TypeScript",
+          "url": "/docs/typescript/"
+        },
+        {
+          "text": "Dart",
           "url": "/docs/dart/"
         },
         {
-          "text": "Python interop",
-          "url": "/docs/python/interop/"
+          "text": "Clojure",
+          "url": "/docs/clojure/"
         }
       ]
     },

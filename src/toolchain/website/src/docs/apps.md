@@ -31,7 +31,7 @@ HTTP and WebSocket servers are built in and compile to one executable. [Express 
 
 ## AI and machine learning
 
-GPT-2 runs from its published Hugging Face weights: it generates text and takes training steps. It is written in Python flavor, on Osprey's ports of `numpy`, `torch` and `transformers`. One handler picks the CPU or the GPU, and [the model does not change](/blog/2026-10-12-gpt2-on-the-gpu-surface/#write-the-model-once). Larger [local models](/docs/flavors/#local-llms) are in progress.
+GPT-2 runs from its published Hugging Face weights: it generates text and takes training steps. It is written in Python flavor, on Osprey's ports of `numpy`, `torch` and `transformers`. One handler picks the CPU or the GPU, and [the model does not change](/blog/2026-10-12-gpt2-on-the-gpu-surface/#write-the-model-once). Larger [local models](/docs/python/#local-llms) are in progress.
 
 ## WebAssembly
 
@@ -45,7 +45,7 @@ Nothing to install: try it in the [Playground](/playground/).
 
 ## What does not run yet
 
-- **Unported Python and TypeScript programs.** A [flavor](/docs/flavors/) is Osprey in familiar syntax. Packages need an Osprey port, or [Python interop](/docs/python/interop/) to call CPython.
+- **Unported Python and TypeScript programs.** A [flavor](/docs/flavors/) is Osprey in familiar syntax. Packages need an Osprey port, or [Python interop](/docs/python/) to call CPython.
 - **Built-in HTTP servers on phones or in a browser.** Mobile apps use the platform's own networking.
 - **Resumable (`control`) effects outside native executables.** Other handlers work on every target.
 - **GPU kernels on phones or in WebAssembly.** They run on the CPU there.

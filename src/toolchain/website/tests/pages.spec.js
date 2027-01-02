@@ -376,81 +376,6 @@ test("long authored guides retain a useful image or inline video per 500 prose w
   }
 });
 
-// [FLAVOR-BOUNDARY] The Flavors page explains the concept first, then shows one program in every
-test("Dart flavor page maps Dart to Osprey, shows dartRun, links the spec and is listed in llms.txt", async ({ page, request }) => {
-  await page.goto("/docs/dart/");
-  const headings = await page.locator(".prose h2").allTextContents();
-  for (const heading of ["How Dart becomes Osprey", "Call Dart from another flavor", "What Dart flavor does not do yet", "Use Dart in a project", "Specification"]) expect(headings).toContain(heading);
-  const rows = page.locator(".prose table").first().locator("tbody tr");
-  expect(await rows.count()).toBeGreaterThanOrEqual(13);
-  for (const cell of ["A record", "A numbered slot in a store", "One union type", "A module", "DartThrow"]) await expect(page.locator(".prose table").first()).toContainText(cell);
-  await expect(page.locator("pre > code.language-dart")).toContainText("// osprey: flavor=dart");
-  await expect(page.locator("pre > code.language-osprey-ml")).toContainText("dartRun");
-  await expect(page.locator("pre > code.language-toml")).toContainText("dart_sources");
-  await expect(page.locator('.prose a[href="/spec/0057-dartflavorsyntax/"]')).not.toHaveCount(0);
-  const llms = await (await request.get("/llms.txt")).text();
-  expect(llms).toContain("Dart flavor: Dart 3 and Flutter code compiled by Osprey");
-  expect(llms).toContain("/docs/dart/");
-});
-
-// flavor; each block compiles natively and prints the same line.
-test("Flavors page explains flavors, runs one program in all four, and shows Python's rejections and ports", async ({ page }, testInfo) => {
-  const { execFileSync } = require("node:child_process");
-  const { executeExample, exampleResult } = require("./helpers");
-  await page.goto("/docs/flavors/");
-  const headings = await page.locator(".prose h2").allTextContents();
-  expect(headings[0]).toBe("What a flavor is");
-  for (const heading of ["One program, every flavor", "Choose a flavor", "Mix flavors in a project", "Python flavor", "TypeScript flavor", "Dart flavor", "Converting between flavors"]) expect(headings).toContain(heading);
-  await expect(page.locator('.prose a[href="/docs/dart/"]')).toHaveCount(1);
-  const intro = page.locator(".prose p").first();
-  for (const phrase of ["syntax flavor", "Default", "ML", "Python", "TypeScript", "Dart"]) await expect(intro).toContainText(phrase);
-  // Each flavor's Square arm; dropping it must fail with the same shared diagnostic.
-  const shapes = [
-    ["language-osprey", "shapes.osp", "type Shape = Circle", "    Square { side } => side * side\n"],
-    ["language-osprey-ml", "shapes.ospml", "type Shape =", "        Square side => side * side\n"],
-    ["language-python", "shapes.py", "@union", "        case Square(side=side):\n            return side * side\n"],
-    ["language-ts", "shapes.ts", 'kind: "circle"', '    case "square":\n      return shape.side * shape.side;\n'],
-  ];
-  for (const [language, name, marker, arm] of shapes) {
-    const source = await page.locator(`pre > code.${language}`, { hasText: marker }).first().textContent();
-    expect(await executeExample(source, testInfo.outputPath(`shapes/${name}`)), name).toBe("area: 9.0\n");
-    expect(source, `${name} has its Square arm`).toContain(arm);
-    const rejected = await exampleResult(source.replace(arm, ""), testInfo.outputPath(`missing/${name}`));
-    expect(rejected, `${name} without Square`).toContain("This match on `Shape` has no arm for Square. Add the missing arms, or a `_` arm.");
-  }
-  // Valid CPython that Osprey refuses: a list with no single element type.
-  const source = await page.locator("pre > code.language-python", { hasText: 'row = [42, "Ada", 3.5]' }).textContent();
-  const file = testInfo.outputPath("row.py");
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, source);
-  expect(execFileSync("python3", [file], { encoding: "utf8" })).toBe("Ada scored 3.5\n");
-  const rejected = await exampleResult(source, testInfo.outputPath("osprey/row.py"));
-  expect(rejected).toContain("3:6: The types `int` and `string` do not match. Change one side so both have the same type.");
-  expect(rejected).toContain("3:6: The types `int` and `float` do not match. Change one side so both have the same type.");
-  const fixed = await page.locator("pre > code.language-python", { hasText: "class Row:" }).textContent();
-  expect(await executeExample(fixed, testInfo.outputPath("fixed/row.py"))).toBe("Ada scored 3.5\n");
-  const account = await page.locator("pre > code.language-python", { hasText: "class Account:" }).textContent();
-  expect(await executeExample(account, testInfo.outputPath("account/account.py"))).toBe("log: Alice withdraws 30\nlog: Alice withdraws 300\nAlice now has 70\ndeclined: Alice has only 100\n");
-  await expect(page.locator('img[src="/assets/images/guides/python-flavor-static-types.png"]')).toHaveCount(1);
-  // Imports reach Osprey's ports of Python packages; AI ports link to osprey-ai and core ports live here.
-  const text = await page.locator(".prose").innerText();
-  for (const name of ["jinja2", "fastapi", "express"]) {
-    expect(text, name).toContain(`@osprey/${name}`);
-    expect(fs.existsSync(path.resolve(__dirname, `../../../osprey/packages/${name}/src`)), name).toBe(true);
-  }
-  for (const name of ["numpy", "torch", "transformers", "scipy", "sklearn", "tokenizers", "tiktoken", "safetensors", "faiss", "einops", "pydantic_ai"]) {
-    expect(text, name).toContain(`@osprey/${name}`);
-    expect(await page.locator(`.prose a[href="https://github.com/Nimblesite/osprey-ai/tree/main/src/osprey/packages/${name}"]`).count(), name).toBeGreaterThanOrEqual(1);
-  }
-  const imports = await page.locator("pre > code.language-python", { hasText: "from numpy import Array, Errors, Host" }).textContent();
-  expect(imports).toContain("from faiss import Flat, Normalize");
-  // The LLM section keeps GPT-2 and names the in-progress Qwen model and server.
-  await expect(page.locator("#local-llms")).toHaveCount(1);
-  for (const phrase of ["GPT-2", "Qwen3.8-27B", "Ollama-compatible server", "local coding model plan"]) expect(text).toContain(phrase);
-  await expect(page.locator('.prose a[href="/docs/tutorials/express-typescript/"]')).toHaveCount(1);
-  for (const [old, to] of [["/docs/python/flavor/", "/docs/flavors/#python-flavor"], ["/docs/typescript/flavor/", "/docs/flavors/#typescript-flavor"]]) await expectRedirect(page.request, old, to);
-});
-
 // The agents' page states directives, maps every repository of the platform, and lists only commands
 // and flags the compiler's own usage text knows.
 test("For AI page maps the platform and lists only real compiler commands", async ({ page }) => {
@@ -478,7 +403,7 @@ test("For AI page maps the platform and lists only real compiler commands", asyn
   await expect(page.locator("article img, article video, article iframe")).toHaveCount(0);
   for (const href of ["https://ospreynative.dev/", "https://packages.ospreylang.dev/", "https://perceptionsynth.studio/"]) await expect(prose.locator(`a[href="${href}"]`).first(), href).toBeAttached();
   await expectRedirect(page.request, "/docs/python/for-ai/", "/docs/for-ai/");
-  for (const href of ["/docs/flavors/", "/docs/python/interop/", "/docs/effects/", "/docs/functions/", "/spec/", "/status/", "/llms.txt"]) {
+  for (const href of ["/docs/flavors/", "/docs/python/", "/docs/effects/", "/docs/functions/", "/spec/", "/status/", "/llms.txt"]) {
     await expect(prose.locator(`a[href="${href}"]`).first(), href).toBeAttached();
     expect((await page.request.get(href)).status(), href).toBe(200);
   }

@@ -102,7 +102,7 @@ test.describe("documentation sub-page navigation", () => {
   test("the applications page shows every product with its film, website and source", async ({ page }) => {
     const nav = await openDesktopSection(page, "/docs/apps/", "Build applications");
     await expect(nav.getByRole("link", { name: "What runs on Osprey", exact: true })).toHaveAttribute("aria-current", "page");
-    await expectLinks(page, ["https://ospreynative.dev/", "https://perceptionsynth.studio/", "/docs/package-manager/", "/wasm/", "/playground/", "/docs/tutorials/express-typescript/", "/docs/flavors/#local-llms"]);
+    await expectLinks(page, ["https://ospreynative.dev/", "https://perceptionsynth.studio/", "/docs/package-manager/", "/wasm/", "/playground/", "/docs/tutorials/express-typescript/", "/docs/python/#local-llms"]);
     await expectMovedProducts(page);
     await expectNoSidewaysScroll(page);
     const examples = page.locator('.prose a.btn-primary[href="/docs/examples/"]');

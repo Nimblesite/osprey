@@ -209,7 +209,7 @@ Work on it from any device: use [the dev container](.devcontainer/README.md) or 
   - `--memory=ownership`: the compiler finds one owner for every value, with no annotations and no run-time counting, and refuses a program where it can't.
 - **Concurrency:** fibers and channels, with no separate `async` form of a function.
 - **Guarantees** (experimental): add the `@osprey/bounded` package, write `@bound p in 0..100` above a function, and the compiler refuses any call outside that range. [Guide](https://www.ospreylang.dev/docs/guarantees/).
-- **Syntax flavors:** one language in the syntax you know: Default (`.osp`), ML (`.ospml`), Python, TypeScript and Dart (preview). Mix them in one project. [Flavors](https://www.ospreylang.dev/docs/flavors/).
+- **Syntax flavors:** one language in the syntax you know: Default (`.osp`), ML (`.ospml`), Python, TypeScript, Dart (preview) and Clojure (preview, single files). Mix all but Clojure in one project. [Flavors](https://www.ospreylang.dev/docs/flavors/).
 
 [Feature status](src/toolchain/website/src/status.md) lists what works on each target and what is unfinished.
 

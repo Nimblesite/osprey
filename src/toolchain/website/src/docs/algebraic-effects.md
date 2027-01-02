@@ -226,7 +226,7 @@ ok 3 - a read-only disk changes nothing
 # tests=3 passed=3 failed=0 skipped=0
 ```
 
-Each test double is a small class with one method per operation. `install` is ordinary Python-shaped code that has no idea which disk it is using. See [Python flavor](/docs/flavors/#records-result-and-effects) for the full syntax.
+Each test double is a small class with one method per operation. `install` is ordinary Python-shaped code that has no idea which disk it is using. See [Python flavor](/docs/python/#records-result-and-effects) for the full syntax.
 
 {{ capture("/assets/images/guides/effects-python-doubles.png", "The Playground running the Python-flavor Files test doubles: healthy_disk, full_disk and read_only_disk handlers, and three passing TAP results.", "The Python test doubles above, run in the Playground: three handlers, three passing tests.", 1440, 780) }}
 
