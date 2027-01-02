@@ -9,13 +9,13 @@ tags: [algebraic-effects, handlers, applications, testing]
 
 {% from "native-capture.njk" import capture %}
 
-**Osprey has typed algebraic effects. We call them effects for short.** They let a function ask for something it needs—a file, a web request, or a log line—without knowing who will provide it. Three words do the work:
+**Typed algebraic effects give you dependency injection checked by the compiler.** A function asks to read a file. The app reads from disk, while a test returns a string from memory. Both run the same function.
 
-- An **effect** is a named list of requests, such as `Files.read` and `Files.write`. It declares what can be asked for and the types involved, and contains no code.
-- **`perform`** makes a request: `perform Files.read("osprey.toml")`. The function that performs it does not take a disk as a parameter and does not know which disk it will get.
-- A **handler** is the code that answers those requests. One `Files` handler reads and writes the real disk. Another keeps files in memory for a test. Another pretends the disk is full.
+- An **effect** declares the requests you can make, such as `Files.read` and `Files.write`, with their input and return types.
+- **`perform`** makes a request, as in `perform Files.read("osprey.toml")`.
+- A **handler** decides how to answer. It can even simulate a full disk.
 
-**Installing a handler** means running some code under it. Every request made inside that code goes to that handler, however many function calls deep the request is. So you install handlers once, at the top: the program's entry point installs the real disk, and each test installs the fake it needs. Nothing in between passes a disk, a logger or a database connection around, and the same application code runs in production and in tests without a mocking framework. If code performs a request and no handler is installed above it, the program does not compile.
+Install the handler at the entry point of the app or test. A request can come from several calls deep without passing a file service through each function. If no handler answers it, the program does not compile.
 
 <figure class="video">
 <video id="overview-video" controls playsinline preload="none" loading="lazy" poster="/assets/videos/osprey-overview-poster.jpg" width="1920" height="1080" aria-label="Osprey: effects, three flavors, and Python flavor on the GPU">

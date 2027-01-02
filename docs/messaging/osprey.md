@@ -68,7 +68,7 @@ Say all three together, in this order, on first mention. Tie every feature to on
 
 - **Safe.** No panics. Failures are `Result` values, matches cover every case, and an unhandled effect does not compile.
 - **Elegant.** Types are inferred and effects replace plumbing. Less text is easier for people and cheaper for AI agents.
-- **Fast.** LLVM native code, no VM, no JIT warm-up. With ARC, about 1.3× Rust's time and 1.6× C's on the geometric mean of 26 small programs. Quote ratios only from the [benchmarks](https://ospreylang.dev/benchmarks/), link them, and say that the programs are small.
+- **Fast.** LLVM native code, no VM, no JIT warm-up. In the December 2026 Intel Xeon [benchmarks](https://www.ospreylang.dev/benchmarks/), Osprey with ARC took 1.31× Rust's time and 1.64× C's on the geometric mean of 25 small programs. Link the results and name the machine, memory model and workload.
 
 ## Effects
 

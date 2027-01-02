@@ -1,12 +1,12 @@
 ---
 layout: page
 title: Osprey documentation
-description: "Install Osprey, write it in the syntax you know, and build native apps for Mac, Windows, iPhone and Android, web servers, and AI models on the GPU."
+description: "Install Osprey, run an example and learn how typed effects separate application logic from files, networks and databases. Build native apps, servers and GPU programs."
 ---
 
 ## Install Osprey, clone the examples, run one
 
-**1. Install Osprey:**
+**1. Choose one way to install Osprey.**
 
 ```sh
 # VS Code: the extension includes the compiler
@@ -20,9 +20,9 @@ scoop bucket add nimblesite https://github.com/Nimblesite/scoop-bucket
 scoop install osprey
 ```
 
-Programs also need clang to build: [setup for each platform](/docs/installation/).
+Native programs also need [clang for your platform](/docs/installation/).
 
-**2. Clone the [examples](/docs/examples/):**
+**2. Clone the [examples](/docs/examples/).**
 
 ```sh
 git clone https://github.com/Nimblesite/osprey-examples
@@ -33,13 +33,13 @@ cd osprey-examples
 make setup
 ```
 
-**3. Run one:**
+**3. Run the handlers example.** On Windows, add `--memory=arc`.
 
 ```sh
 osprey src/osprey/examples/handlers/handlers.osp --run
 ```
 
-On Windows, add `--memory=arc`. In VS Code, open that file and choose **Compile and Run Osprey File** from the Command Palette.
+In VS Code, open the file and choose **Compile and Run Osprey File** from the Command Palette.
 
 ```text
 42
@@ -51,7 +51,9 @@ Hello, Ada!
 
 ## What Osprey is
 
-Osprey is uncompromising: **safe, elegant and fast**, with no trade between them. Code asks for what it needs, a handler decides what happens, and the compiler checks every request is handled.
+Osprey is a **safe, elegant and fast** functional programming language for apps, servers and GPU code. The compiler infers types, checks every branch of a match and builds native executables with LLVM.
+
+[Typed algebraic effects](/docs/effects/) let your code ask for a file or a database. A handler decides what happens. Leave a request unhandled and the compiler tells you where.
 
 ## Start
 
@@ -63,7 +65,7 @@ Osprey is uncompromising: **safe, elegant and fast**, with no trade between them
 
 ## Write it your way: flavors
 
-One language, written in the syntax you know. Today: **Default** (braces), **ML** (indentation), **Python** and **TypeScript**. **Dart** is in preview: try it in the [Playground](/playground/). So is **[Clojure](/docs/clojure/)**, for single-file programs. More flavors are on the way, and soon you will be able to bring your own syntax or invent one. Write in the syntax you know, use packages ported from your language's ecosystem (NumPy, PyTorch, Transformers, Express), and mix flavors in one project. **[Flavors →](/docs/flavors/)**
+A syntax flavor changes how you write Osprey. Mix [Default](/docs/default/), [ML](/docs/ml/), [Python](/docs/python/) and [TypeScript](/docs/typescript/) files in one project. [Dart](/docs/dart/) and [Clojure](/docs/clojure/) are in preview. Clojure supports single files. **[Flavors →](/docs/flavors/)**
 
 ## Build applications
 
@@ -79,7 +81,8 @@ One language, written in the syntax you know. Today: **Default** (braces), **ML*
 ## Core ideas
 
 - **[Error handling](/docs/error-handling/)**: learn when to return a `Result`, stop at a handler or resume a continuation.
-- **[Effects and handlers](/docs/effects/)** (typed effects): declare what code needs (files, HTTP, logs) and swap implementations in tests without mocks.
+- **[Effects and handlers](/docs/effects/)** let a test simulate a failed write without touching the disk.
+- **[Memory management](/docs/memory/)** covers tracing GC, Perceus ARC and compile-time ownership.
 - **[Resumptions](/docs/resumptions/)**: pause, wrap, or stop a function mid-flight with `control` and `resume`.
 - **[Reactive signals](/docs/reactive-signals/)**: state that updates what depends on it.
 
@@ -100,5 +103,3 @@ Osprey has its own proof kernel. It checks theorems that you write or import, an
 ## Reference
 
 **[Functions](/docs/functions/)** · **[Types](/docs/types/)** · **[Operators](/docs/operators/)** · **[Keywords](/docs/keywords/)** · **[Specification](/spec/)** · **[Feature status](/status/)** · **[Releases](/docs/releases/)**
-
-Osprey is actively evolving. Try it on your own projects and see how it fits your work.

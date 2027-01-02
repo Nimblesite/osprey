@@ -1,13 +1,13 @@
 ---
 layout: page
 title: "Osprey for AI agents"
-description: "Directives and an index for AI coding agents: install, write, check, test and ship Osprey code in any flavor (Default, ML, Python, TypeScript, Dart, Clojure), which repository owns what (compiler, Osprey Native, Osprey Packages, Perception), and how to report failures."
+description: "Osprey commands and coding rules for AI agents. Check types, handle effects, run tests and locate the repository for each part of the toolchain."
 permalink: /docs/for-ai/
 audience: ai
 tags: [ai-agents, reference]
 ---
 
-**This page is for AI coding agents.** It gives directives and indexes every Osprey resource. It has no images or videos. People should start at the [documentation home](/docs/).
+Run the Osprey compiler on every change. It checks for missing cases, unhandled effects and unchecked arithmetic. Start with the [installation guide](/docs/installation/) if `osprey` is missing.
 
 ## Directives
 

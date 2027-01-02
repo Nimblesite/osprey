@@ -117,7 +117,7 @@ brew install nimblesite/tap/osprey
 
 ## Windows
 
-Osprey uses `clang` to compile and link. The Windows release includes a C runtime that Clang built for MinGW-w64, so Osprey passes `--target=x86_64-w64-windows-gnu` on every `clang` call: a stock LLVM clang, which defaults to the MSVC target, then links the MinGW libraries, including winpthreads, with no wrapper script. Scoop installs `llvm` and `mingw` (POSIX/UCRT MinGW-w64 with winpthreads) as dependencies of `osprey`:
+**Windows requires `--memory=arc` for native builds.** Scoop installs Osprey, LLVM and the MinGW-w64 libraries together.
 
 ```powershell
 scoop bucket add nimblesite https://github.com/Nimblesite/scoop-bucket
@@ -145,11 +145,26 @@ clang --version
 
 ## Run an Osprey program
 
-Save a program in a file, then compile and run it with `--run`:
+Save the Default example as `hello.osp`. For ML, save it as `hello.ospml` and use that filename in the commands below.
+
+```osprey
+fn main() = print("Osprey is installed")
+```
+
+```osprey-ml
+main = print "Osprey is installed"
+```
+
+Run it on macOS or Linux.
 
 ```bash
-echo 'fn main() = print("Osprey is installed")' > hello.osp
 osprey hello.osp --run
+```
+
+On Windows, use PowerShell.
+
+```powershell
+osprey hello.osp --run --memory=arc
 ```
 
 You should see `Osprey is installed`. Next, [write your first app](/docs/my-first-app/).
@@ -178,9 +193,11 @@ Select a specific compiler with `OSPREY_CC`. On Windows, it must match the runti
 OSPREY_CC=/opt/homebrew/opt/llvm/bin/clang osprey app.osp --run
 ```
 
-## Choosing GC or ARC
+<span id="choosing-gc-or-arc"></span>
 
-Native builds default to a tracing garbage collector (GC): it skips reference-count updates and frees unreachable values later, with occasional pauses. `--memory=arc` frees each value as soon as its last owner drops it, with no pauses. Neither is faster for every program, so measure yours. **Windows needs ARC**, and so do programs whose fibers allocate on several threads. WebAssembly, mobile and Python-library targets always use ARC. See the [memory contract](/spec/0018-memorymanagement/#backend-selection-mem-backends).
+## Choosing a memory model
+
+Native macOS and Linux programs default to tracing GC. Windows and programs with fibers allocating on several threads need Perceus ARC. ARC is also the default on WebAssembly, mobile and Python library targets. [Compare all three memory models](/docs/memory/), including compile-time ownership, and check [target support](/spec/0018-memorymanagement/#backend-selection-mem-backends).
 
 ## Troubleshooting
 

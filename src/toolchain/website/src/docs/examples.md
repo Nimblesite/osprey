@@ -9,7 +9,7 @@ tags: [examples, applications, perception, vigil, flosprey, shadcn]
 {% from "native-capture.njk" import capture, clip %}
 {% from "mobile-gallery.njk" import gallery %}
 
-Everything below is written in Osprey, runs today and has its source on GitHub. The films and screenshots show the real apps.
+Watch Perception mix a track, see Vigil inspect a Mac or [run an example locally](/docs/). Each project links to its source.
 
 ## Perception: a music studio
 

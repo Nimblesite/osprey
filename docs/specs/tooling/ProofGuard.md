@@ -1,26 +1,28 @@
-# 🚨🚨🚨 INVARIANT: WHAT MAKES A PROOF REAL 🚨🚨🚨
+# Spec, proof, code and test
 
-# ✅ FALSIFIABLE
+## 🚨🚨🚨 INVARIANT: WHAT MAKES A PROOF REAL 🚨🚨🚨
+
+### ✅ FALSIFIABLE
 **BREAK THE SHIPPED CODE AND THE PROOF FAILS.**
 
-# ✅ LINKED TO CODE
+### ✅ LINKED TO CODE
 **IT GENERATES THE SHIPPED CODE, OR IT'S ABOUT THE IR REALLY EMITTED.**
 
-# ❌ VACUOUS / WEAK
+### ❌ VACUOUS / WEAK
 **IT REPEATS THE CODE, ONLY COVERS CHOSEN INPUTS, ASSUMES WHAT THE CODE DOESN'T CHECK, OR ENFORCES NOTHING.**
 
-# ⛔ FAIL ONE = ZERO. NO EXCEPTIONS. NO EXCUSES. ⛔
+### ⛔ FAIL ONE = ZERO. NO EXCEPTIONS. NO EXCUSES. ⛔
 
 **THIS HOLDS FOR EVERY PROOF, EVERY AGENT, EVERY COMMIT. CHECK IT BEFORE YOU WRITE, SIGN, SCORE OR REPORT A PROOF. PASS OFF A FAKE AND CI FAILS, AND IT GETS THROWN OUT.**
 
-# Spec, proof, code and test
+## From intent to implementation
 
 - Specs state the intent. Definitions generate the code according to that intent. Theorems state the spec. Proofs enforce it. Tests are critical until the proof is done right, then they're just security theatre.
 - Any can be wrong. Spec and proof agree, code doesn't → most likely the code: [investigate](#when-they-disagree-proof-guard-disagree).
 - Every rule has a spec ID, and its spec, plan, definition, theorem, code and tests all name it.
 - Future plan: [proofs in Osprey](../../plans/proofs/contracts-and-verified-code.md#osprey-first-proof-guard-osprey-first) [PROOF-GUARD-OSPREY-FIRST].
 
-# Proof guard [PROOF-GUARD]
+## Proof guard [PROOF-GUARD]
 
 ## Every proof faces MutantKit [PROOF-GUARD-MUTANTKIT]
 

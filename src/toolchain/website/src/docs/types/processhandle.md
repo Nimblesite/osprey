@@ -82,4 +82,4 @@ match runArgv "echo" ["captured"] ""
     Error message => print "Failed: ${message}"
 ```
 
-Process spawning is a native capability; `--sandbox` rejects it. WebAssembly, mobile archive and Python-host targets do not provide it. See [Process Operations](/spec/0012-built-infunctions/#process-operations-builtin-process) for the full contract.
+Only native executables can [spawn processes](/spec/0012-built-infunctions/#process-operations--builtin-process). The compiler rejects process spawning with `--sandbox` and on WebAssembly, mobile archives and Python hosts.

@@ -1,40 +1,33 @@
 ---
 layout: page.njk
 title: Feature Status
-description: Current implementation boundaries for Osprey
+description: "Check Osprey’s native, WebAssembly, mobile and Python targets, supported memory models, typed effects, GPU backends and current limitations."
 date: "git Last Modified"
 tags: ["status", "features", "roadmap"]
 author: "Christian Findlay"
 ---
 
-Osprey is actively evolving. Try it on your own projects and see how it fits your work. The compiler is written in Rust, emits LLVM IR and
-builds native executables, `wasm32-wasip1` modules, and app-logic libraries for
-iOS, macOS and Android. Each target has an explicit runtime boundary.
+<span id="releases"></span>
 
-Real apps already run on it. [Osprey Native](https://ospreynative.dev) apps draw with SwiftUI, WinUI and Android widgets or on a GPU canvas, and [Perception](https://perceptionsynth.studio/), a modular synth DAW built on Osprey, is nearing production readiness.
+{% if releases.latest %}**[Latest release {{ releases.latest.tag }}](/docs/releases/)** · {% else %}[Releases](/docs/releases/) · {% endif %}[Install Osprey](/docs/installation/) · [Target support](#target-support) · [Current limits](#current-limits)
 
-Current version: **{% if releases.latest %}{{ releases.latest.tag }}{% else %}development build{% endif %}**.
+Osprey compiles [apps, servers and GPU programs](/docs/apps/) to native code or WebAssembly. It also builds libraries for Swift, Kotlin, Python and other hosts. The target determines which effects, memory models and devices you can use.
 
 <span id="algebraic-effects"></span>
 
 ## Typed algebraic effects
 
-Start with the [practical guide](/docs/effects/). Every flavor supports:
+Code asks for a file, a database or a network operation. [A handler decides what happens](/docs/effects/). The compiler rejects unhandled requests, including those made through helpers and callbacks.
 
 - Callable `handler` values, captured handler factories, composition and rest-of-block `handle`.
-- Typed value operations and explicit `control` operations; native control handlers can resume once or abandon the computation.
+- Typed operations that return values and explicit `control` operations that can stop the computation.
 - `return` clauses that transform normal completion.
 - `handle static` and static handler values that remove handled effect dispatch after source validation.
-- Compile-time rejection of unhandled operations, including requests through helpers and callbacks.
 - Compile-time rejection of unhandled integer overflow and zero divisors. [`try`](/spec/0037-arithmeticeffects/) turns a fault into a `Result`, and a fault in a GPU kernel comes back as a `Result` too.
 
 Regular handlers and compile-time (`handle static`) handlers run on native, WebAssembly and mobile targets. Resumable `control` effects (single-shot continuations) require the native target; multi-shot continuations are deferred ([effects specification](/spec/0017-algebraiceffects/#multiplicity--multi-axis)). Open `!e` annotations work in closed programs; full effect-row polymorphism and structured concurrency are in progress. [The effects plan](https://github.com/Nimblesite/osprey/blob/main/docs/plans/safety/algebraic-effects-and-structured-concurrency.md) tracks the remaining effects and concurrency work.
 
 The [banking](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/talon) and [mobile](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/mobile) examples use these handlers at their application boundaries.
-
-## Releases
-
-Every published version is listed on the [Releases](/docs/releases/) page. For how Osprey Native, Osprey Packages and Perception moved into their own public repositories, see [Why Osprey Split Into Four Repositories](/blog/2026-12-06-splitting-osprey-into-four-repositories/).
 
 ## Implemented foundations
 
@@ -47,7 +40,7 @@ Every published version is listed on the [Releases](/docs/releases/) page. For h
 - [Dense computation buffers](/spec/0034-gpucomputation/) with typed kernels and explicit arithmetic policies. Kernels and matrix products run on Metal or OpenCL when `OSPREY_GPU` selects a device, and on the CPU otherwise; buffers stay on the device between kernels. Known let-bound kernels retain their original captures when extracted.
 - Isolated native fibers and channels; the current runtime uses one OS thread per fiber
 - Native HTTP, WebSocket, binary file and HTTP body (`writeFileBytes`, `httpResponseBodyBytes`), process and C FFI runtime APIs
-- Three [memory models](/docs/memory/), all designed to be memory safe: tracing GC by default, Perceus ARC (`--memory=arc`) and compile-time ownership (`--memory=ownership`)
+- Three [memory models](/docs/memory/) designed and tested for memory safety. Choose tracing GC, Perceus ARC (`--memory=arc`) or compile-time ownership (`--memory=ownership`).
 - A [proof kernel](/docs/proofs/) that checks theorems you write or import. Osprey's own compiler, runtime and emitted code are tested, [not proven](/docs/proofs/formal-verification/#where-osprey-stands-today)
 - [Guarantees](/docs/guarantees/): `@bound` integer ranges on function parameters and `@requires`/`@ensures` ranges on effect operations, checked at every call, `perform` and handler by the `bounded` type discipline in every syntax flavor, with guarded effects handled only by checked modules; and `@osprey/prop` property tests that shrink each failure to its smallest input
 - Native and `wasm32-wasip1` compilation, iOS, macOS and Android C ABI targets, and [Python-hosted native libraries](/spec/0042-pythoninterop/) with scalar calls, exception results and opaque object handles
@@ -67,7 +60,7 @@ are compiled and compared with checked-in expected output.
 
 | Target | Output | Runtime boundary |
 | --- | --- | --- |
-| `native` | Executable for the host platform | Native runtime, including resumable effects; GC by default, ARC, or compile-time ownership |
+| `native` | Executable for the host platform | Resumable effects. macOS and Linux default to GC and also support ARC and ownership. Windows requires ARC. |
 | `python` | Shared library and C header on Linux/macOS | Loaded by CPython through `osprey-interop`; scalar ABI and opaque Python handles; rejects `control once` continuations (shipped builds reject dynamic `control`), fibers, HTTP/WebSocket and process spawning |
 | `wasm32` | WebAssembly module | WASI/browser host; ARC by default; tracing GC is rejected; unsupported features rejected before code generation |
 | `ios`, `ios-sim` | ARM64 static archive and C header | Swift host, iOS 15 minimum; ARC by default; tracing GC and resumable `control` effects are rejected (regular and `handle static` handlers run) |
@@ -86,20 +79,16 @@ The compiler rejects unsupported target operations during `--check`, `--llvm`, a
 The current development build rejects these older forms:
 
 - `handle … in …` and ML `handle … do …` are removed. Use `let h = handler E { … }` then `h(work)`, or a rest-of-block `handle`. Operations that use `resume` must be declared `control`.
-- Integer `+`, `-` and `*` return `int` instead of `Result`; overflow and zero divisors need an `Arith` handler.
-
-- A comparison needs two operands of one type; `true < 1` is a type error.
-
-- A `map`/`filter` pipeline cannot be returned or passed to a separately compiled function; collect it with `toList` first.
-
+- Integer `+`, `-` and `*` return `int`. Use [`try`](/docs/error-handling/) to turn overflow or division by zero into a `Result`. Unhandled faults stop compilation.
+- Both sides of a comparison need the same type. For example, `true < 1` is a type error.
+- Collect a `map`/`filter` pipeline with `toList` before returning it or passing it to a separately compiled function.
 - `//!` must be the first item of the file, namespace or module it documents; elsewhere it is a compile error. Use `//` for ordinary comments.
 
 ## Current limits
 
 - A function that calls itself in tail position runs as a loop. Other tail calls are not guaranteed to reuse the stack.
-- Package management lives in [Osprey Packages](https://packages.ospreylang.dev/), which tracks its own limits. Working project/module examples do not imply every module-system feature is complete.
 - A project is assembled from source, so a signature item with no implementation is an error. A module constant of an opaque type reaches a client as a bare literal; export a function instead.
-- Native builds default to `gc` and also support `arc` and compile-time ownership (`--memory=ownership`); WebAssembly and hosted libraries default to `arc` (with `ownership` available on `wasm32` and Apple hosts) and reject tracing GC. Managed archive availability depends on the target runtime build. The old `--memory=default` spelling is rejected.
+- WebAssembly and hosted libraries default to ARC and reject tracing GC. WebAssembly and Apple hosts also support ownership when the corresponding runtime is available. Omit the memory flag to use the default.
 - Hosted archives preserve application globals across calls and expose `osprey_release_string` for owned string results, without a public library-wide teardown API.
 - `float` GPU kernels run in software binary64 and `float32` kernels in the device's native binary32, with no kernel fusion, so small kernels are launch-bound: GPT-2 trains about three times faster on an M4 Max GPU than on its CPU and generates no faster. `gpuScan` and `gpuFilter` have no device form; a selected device stops the run on them. Recorded hardware acceptance covers Apple GPUs. iOS, Android and WebAssembly support the CPU buffer backend; an explicit device selection fails because these targets carry no GPU adapter.
 - C integrations are outside Osprey's memory-safety guarantee.
@@ -108,8 +97,4 @@ The current development build rejects these older forms:
 
 ## Performance
 
-The [benchmarks](/benchmarks/) time small programs in Osprey and eight other languages, all on one machine. Osprey with ARC takes about 1.3× Rust's time and 1.6× C's on the geometric mean, and is within 10% of C or faster on 10 of 26 programs. Sorting lists is the slowest, at up to 8.7× C.
-
-For detailed intended behavior and chapter-specific implementation notes, read
-the [specifications](/spec/). For compiler-generated built-in signatures, use
-the [API reference](/docs/).
+In the [December 2026 Intel Xeon benchmarks](/benchmarks/), Osprey with ARC took 1.31× Rust’s time and 1.64× C’s, using the geometric mean across 25 small programs. Select a machine and workload to compare run time and peak memory.

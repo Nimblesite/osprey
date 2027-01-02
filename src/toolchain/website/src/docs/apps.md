@@ -1,12 +1,12 @@
 ---
 layout: page
 title: "What runs on Osprey?"
-description: "What you can run on Osprey today, and where: desktop and mobile apps, web servers, command-line tools, AI models on the CPU or GPU, and WebAssembly. Plus what does not run yet."
+description: "See where Osprey apps run, from native desktop and mobile interfaces to web servers, WebAssembly and GPT-2 on Metal and OpenCL. Check platform limits before you build."
 permalink: /docs/apps/
 tags: [applications, platforms, native, servers, ai, wasm]
 ---
 
-Desktop and mobile apps, web servers, command-line tools, AI models and browser programs. Osprey compiles each one ahead of time to native code or WebAssembly, with no virtual machine to install.
+Osprey runs Perception’s audio engine, the Osprey package registry and GPT-2. It compiles ahead of time to native code or WebAssembly.
 
 <p><a class="btn btn-primary" href="/docs/examples/">See the examples, with source <span aria-hidden="true">→</span></a></p>
 
@@ -27,11 +27,11 @@ Already have a Swift or Kotlin app? Compile only the logic to a [C library](/doc
 
 ## Web servers
 
-HTTP and WebSocket servers are built in and compile to one executable. [Express on Osprey](/docs/tutorials/express-typescript/) runs Express-style applications in TypeScript flavor. Storage sits behind an [effect](/docs/effects/), so tests can swap the real database for a fake.
+Compile an HTTP or WebSocket server to one executable. The [Express tutorial](/docs/tutorials/express-typescript/) uses Osprey’s TypeScript syntax flavor. A route asks for data through a [typed effect](/docs/effects/). A handler can query a database in production or return sample rows in a test.
 
 ## AI and machine learning
 
-GPT-2 runs from its published Hugging Face weights: it generates text and takes training steps. It is written in Python flavor, on Osprey's ports of `numpy`, `torch` and `transformers`. One handler picks the CPU or the GPU, and [the model does not change](/blog/2026-10-12-gpt2-on-the-gpu-surface/#write-the-model-once). Larger [local models](/docs/python/#local-llms) are in progress.
+[GPT-2](/docs/python/#local-llms) generates text from published Hugging Face weights. A tensor handler selects the CPU, Metal or OpenCL. In the [Apple M4 Max measurements](/blog/2026-10-12-gpt2-on-the-gpu-surface/#where-acceleration-helps-today), a training step took 7.6 seconds on Metal and 25.2 on the CPU. Generating 20 tokens was slightly faster on the CPU.
 
 ## WebAssembly
 
@@ -41,7 +41,7 @@ Add `--target=wasm32` to build a module for a browser or a WASI runtime:
 osprey hello.osp --target=wasm32 --compile -o hello.wasm
 ```
 
-Nothing to install: try it in the [Playground](/playground/).
+Run the examples in the [Playground](/playground/) without installing anything.
 
 ## What does not run yet
 

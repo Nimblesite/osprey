@@ -1,11 +1,6 @@
-# Built-in Functions
+# Built-in function contracts
 
-Reference for built-in functions available in every Osprey program. A fallible
-built-in returns a `Result` ([ERR-RESULT](../language/0004-TypeSystem.md#resultt-e--err-result));
-arithmetic built-ins abort `Arith` instead.
-
-Built-ins are shared by both language flavors. Examples use the Default
-surface unless an ML example clarifies different call syntax.
+All Osprey syntax flavors share these built-ins. See the [type system](../language/0004-TypeSystem.md#resultt-e--err-result) for fallible functions that return a `Result`. Use `try` to turn an arithmetic fault into a `Result` in Default or ML.
 
 ## Built-ins as Values — [BUILTIN-VALUES]
 
