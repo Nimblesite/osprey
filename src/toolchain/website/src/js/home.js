@@ -27,6 +27,9 @@ const onScreen = new IntersectionObserver((entries) => {
   }
 }, { threshold: 0.1 });
 for (const video of films) onScreen.observe(video);
+const toggle = document.querySelector('#toggle-handler');
+const result = document.querySelector('.code-result samp');
+const saved = result.textContent;
 const flavorControls = document.querySelectorAll('.flavor-controls button[data-flavor]');
 
 function selectFlavor(button) {
@@ -35,10 +38,18 @@ function selectFlavor(button) {
     control.setAttribute('aria-pressed', String(control === button));
   }
   for (const source of document.querySelectorAll('[data-source-flavor]')) {
-    source.inert = source.dataset.sourceFlavor !== flavor;
+    source.inert = source.dataset.sourceFlavor !== flavor || source.hasAttribute('data-unhandled') !== result.classList.contains('rejected');
   }
   document.querySelector('#source-extension').textContent = { default: '.osp', ml: '.ospml', python: '.py' }[flavor];
 }
+
+toggle.hidden = false;
+toggle.addEventListener('click', () => {
+  const rejected = result.classList.toggle('rejected');
+  toggle.textContent = rejected ? 'Restore disk handler' : 'Remove disk handler';
+  result.textContent = rejected ? 'Nothing handles `Files.write` at program entry.' : saved;
+  selectFlavor(document.querySelector('.flavor-controls [aria-pressed="true"]'));
+});
 
 for (const button of flavorControls) {
   button.addEventListener('click', () => selectFlavor(button));

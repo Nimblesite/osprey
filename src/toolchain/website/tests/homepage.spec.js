@@ -1,22 +1,19 @@
-// The homepage introduces the language with working code, then shows apps built with it.
 const fs = require("node:fs");
 const path = require("node:path");
 const { readFile } = require("node:fs/promises");
 const { execFileSync } = require("node:child_process");
 const { test, expect, VIEWPORTS, collectProblems, scaledTimeout, executeExample, exampleResult, openInstallation } = require("./helpers");
-
 const hero = require("../src/_data/heroExample.json");
-const productionDisk = {
-  default: /    handle Files .*writeFile.*\n/,
-  ml: /    handle Files\n        write song .*writeFile.*\n/,
-  python: "with disk: ",
-};
-async function verifyHeroExample(flavor, source, file) {
+async function verifyHeroExample(page, flavor, source, file) {
   expect(await executeExample(source, file)).toBe(`${hero.output}\n`);
   expect(hero.output).toBe("Saved\nDisk full");
   expect(await readFile(path.join(path.dirname(file), "song.txt"), "utf8")).toBe("Phosphor Drift");
-  expect(source).toBe(hero[flavor]);
-  const unhandled = source.replace(productionDisk[flavor], "");
+  await page.getByRole("button", { name: "Remove disk handler" }).click();
+  const unhandled = await page.locator(".sources pre:visible").textContent();
+  await expect(page.locator(".code-result samp")).toHaveText("Nothing handles `Files.write` at program entry.");
+  await page.getByRole("button", { name: "Restore disk handler" }).click();
+  await expect(page.locator(".sources pre:visible")).toHaveText(source);
+  expect(source).toBe(hero[flavor].join(""));
   expect(unhandled).not.toBe(source);
   expect(await exampleResult(unhandled, path.join(path.dirname(file), "unhandled", path.basename(file))))
     .toContain("Nothing handles `Files.write` at program entry. Put the code that performs it inside a handler for `Files` with an arm for `write`.");
@@ -83,7 +80,7 @@ test.describe("homepage flight and source examples", () => {
       await expect(source).toBeVisible();
       const file = testInfo.outputPath(`${flavor}/save.${extension}`);
       const text = await source.textContent();
-      await verifyHeroExample(flavor, text, file);
+      await verifyHeroExample(page, flavor, text, file);
       await expect(page.locator("#source-extension")).toHaveText(`.${extension}`);
       await expect(page.locator('.flavor-controls [aria-pressed="true"]')).toHaveAttribute("data-flavor", flavor);
       expect(await page.locator(".hero .code-result samp").textContent()).toBe(hero.output);
@@ -226,7 +223,7 @@ test("the homepage says what Osprey is for, lists every platform, and has no num
   }
   expect(await page.locator(".home-eyebrow, .target-index").allTextContents()).not.toContainEqual(expect.stringMatching(/\d\d \//));
   await expect(page.locator(".language-section")).toHaveCount(0);
-  await expect(page.locator(".home > section")).toHaveCount(2);
+  await expect(page.locator(".home > section")).toHaveCount(3);
   await expect(hero.locator("p")).toHaveCount(3);
   await expect(page.locator(".home .target-links")).toHaveCount(1);
   await expect(hero).toContainText("phone apps");
@@ -464,10 +461,14 @@ async function followProofs(page) {
 test("the homepage has just the language and a single app showcase", async ({ page }) => {
   await page.goto("/");
   const panels = page.locator(".home > section");
-  await expect(panels).toHaveCount(2);
+  await expect(panels).toHaveCount(3);
   await expect(panels.first()).toHaveClass(/home-hero/);
-  await expect(panels.last()).toHaveId("showcase");
-  await expect(page.locator(".home h1, .home h2")).toHaveCount(2);
+  await expect(panels.nth(1)).toHaveId("showcase");
+  await page.getByRole("link", { name: "Explore the language" }).click();
+  await expect(panels.last()).toHaveId("language");
+  await expect(page.locator("#language-title")).toBeInViewport();
+  for (const path of ["/benchmarks/", "/docs/package-manager/"]) await expect(panels.last().locator(`a[href="${path}"]`)).toBeVisible();
+  await expect(page.locator(".home h1, .home h2")).toHaveCount(3);
   const words = (locator) => locator.evaluate((el) => el.innerText.split(/\s+/).filter(Boolean).length);
   expect(await words(page.locator(".hero-description"))).toBeLessThan(55);
   expect(await words(page.locator(".pillars-grid"))).toBeLessThan(45);

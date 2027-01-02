@@ -12,4 +12,10 @@ class Tensor[B]:
 const gpuProduct = `def mat_mul(a, b, rows, inner, cols):
     return answered(gpuMatMul(a, b, rows, inner, cols))`;
 
-module.exports = () => ({ tensor, gpuProduct });
+// Apple M4 Max, 16 October 2026. Seconds including weight loading, median of three runs.
+const timings = [
+  { task: "One training step", cpu: 25.2, metal: 7.6, opencl: 7.8 },
+  { task: "Generate 20 tokens", cpu: 6.5, metal: 6.9, opencl: 6.8 },
+];
+
+module.exports = () => ({ tensor, gpuProduct, timings });

@@ -100,8 +100,9 @@ These measurements used an Apple M4 Max through Metal and OpenCL, not every supp
 
 | Workload | CPU | Metal | OpenCL |
 | --- | ---: | ---: | ---: |
-| One training step | 25.2 s | **7.6 s** | **7.8 s** |
-| Generate 20 tokens | **6.5 s** | 6.9 s | 6.8 s |
+{% for run in gpuExample.timings -%}
+| {{ run.task }} | {{ run.cpu }} s | {{ run.metal }} s | {{ run.opencl }} s |
+{% endfor %}
 
 These recorded measurements are from 16 October 2026: Apple M4 Max, release build, ARC memory mode, a five-token prompt and the median of three runs. Times include loading the weights.
 

@@ -16,31 +16,41 @@ date: "git Last Modified"
       <a class="home-eyebrow status-link" href="/status/"><span class="status-dot"></span> Open source · Feature status <span>↗</span></a>
       <h1 class="hero-title" id="hero-title">Osprey <span>Safe, elegant, <em>fast.</em></span></h1>
       <div class="hero-description">
-        <p>A programming language for apps, servers and GPU code.</p>
-        <p><a id="effects" href="/docs/effects/">Typed algebraic effects</a> separate logic from side effects. Your code asks for what it needs. A handler decides what happens. The compiler checks that every request is handled.</p>
+        <p>A statically typed functional programming language for apps, servers and GPU code.</p>
+        <p><a id="effects" href="/docs/effects/">Typed algebraic effects</a> separate logic from side effects. Your code asks to save a song. A handler decides what happens. The compiler checks that every request is handled.</p>
         <p>Osprey runs <a href="https://perceptionsynth.studio/">Perception</a> (a full DAW), phone apps, its own <a href="https://packages.ospreylang.dev/">package registry</a> and <a href="/docs/flavors/#local-llms">GPT-2</a>.</p>
       </div>
       <div class="hero-actions">
         <a href="/docs/installation/" class="btn btn-primary btn-lg">Install Osprey <span aria-hidden="true">→</span></a>
         <a href="/playground/" class="btn btn-secondary btn-lg">Try Osprey Online <span aria-hidden="true">↗</span></a>
       </div>
-      <a class="showcase-link" href="#showcase"><span aria-hidden="true">▶</span> Watch the showcase</a>
+      <div class="hero-links">
+        <a class="showcase-link" href="#showcase"><span aria-hidden="true">▶</span> Watch the showcase</a>
+        <a href="#language">Explore the language <span aria-hidden="true">↓</span></a>
+      </div>
     </div>
-    <div class="hero-code">
+    <div class="hero-code" id="song">
       <div class="flight-code">
         <div class="code-toolbar"><span>save<span id="source-extension">.osp</span></span><div class="flavor-controls" role="group" aria-label="Example syntax flavor"><button type="button" data-flavor="default" aria-pressed="true">Default</button><button type="button" data-flavor="ml" aria-pressed="false">ML</button><button type="button" data-flavor="python" aria-pressed="false">Python</button></div></div>
         <div class="sources">
-          <pre id="example-default" data-source-flavor="default" class="language-osprey"><code class="language-osprey">{{ heroExample.default | escapeXml | safe }}</code></pre>
-          <pre id="example-ml" data-source-flavor="ml" class="language-osprey-ml" inert><code class="language-osprey-ml">{{ heroExample.ml | escapeXml | safe }}</code></pre>
-          <pre id="example-python" data-source-flavor="python" class="language-python" inert><code class="language-python">{{ heroExample.python | escapeXml | safe }}</code></pre>
+          {% for flavor, grammar in {default: "osprey", ml: "osprey-ml", python: "python"} %}
+          {% set parts = heroExample[flavor] %}
+          {% for handled in [true, false] %}
+          {% set source = parts | join("") if handled else parts[0] + parts[2] %}
+          <pre id="example-{{ flavor }}{% if not handled %}-unhandled{% endif %}" data-source-flavor="{{ flavor }}" class="language-{{ grammar }}"{% if not handled %} data-unhandled{% endif %}{% if not handled or flavor != "default" %} inert{% endif %}><code class="language-{{ grammar }}">{{ source | escapeXml | safe }}</code></pre>
+          {% endfor %}
+          {% endfor %}
         </div>
-        <div class="code-result"><span aria-hidden="true">↳</span><samp>{{ heroExample.output }}</samp><span class="result-label">OUTPUT</span></div>
+        <div class="code-result">
+          <samp aria-live="polite">{{ heroExample.output }}</samp>
+          <button type="button" id="toggle-handler" hidden>Remove disk handler</button>
+        </div>
       </div>
     </div>
     <div class="pillars-grid">
-      <article><h3>Safe</h3><p><a href="/docs/error-handling/">Failures are values.</a> The compiler checks that you handle every case.</p></article>
-      <article><h3>Elegant</h3><p>Osprey infers types in every <a href="/docs/flavors/">syntax flavor</a>, from Default to Python.</p></article>
-      <article><h3>Fast</h3><p>LLVM compiles to <a href="/benchmarks/">native code</a> with no VM or warm-up.</p></article>
+      <article><h3>Safe</h3><p><a href="/docs/error-handling/">Failures are Result values.</a> Matches cover every case. No panics.</p></article>
+      <article><h3>Elegant</h3><p>Osprey infers types. Effects save you from passing services through every function. <a href="/docs/flavors/">See the syntax</a>.</p></article>
+      <article><h3>Fast</h3><p>LLVM produces <a href="/benchmarks/">native binaries</a>. No virtual machine or JIT warm-up.</p></article>
     </div>
   </div>
 </section>
@@ -50,7 +60,7 @@ date: "git Last Modified"
     <div class="native-copy">
       <div>
         <h2 id="showcase-title">Osprey Native</h2>
-        <p>Write one app. Draw it with SwiftUI, WinUI, Android widgets or a GPU canvas.</p>
+        <p>Build one app with SwiftUI, WinUI, Android widgets or your own GPU canvas.</p>
         <nav class="target-links" aria-label="Platforms"><a href="/docs/installation/#macos">macOS</a><a href="/docs/installation/#windows">Windows</a><a href="/docs/installation/#linux">Linux</a><a href="/wasm/">WebAssembly</a><a href="https://ospreynative.dev/">iOS</a><a href="https://ospreynative.dev/">Android</a></nav>
       </div>
       <a class="btn btn-secondary" href="/docs/apps/#desktop-and-mobile-apps-osprey-native">Explore Osprey Native <span aria-hidden="true">→</span></a>
@@ -69,11 +79,11 @@ date: "git Last Modified"
       <div class="app-films">
         <figure>
           <video class="loop-film" controls muted loop playsinline preload="none" poster="/assets/videos/perception-loop-poster.jpg" data-src="/assets/videos/perception-loop.mp4" width="1280" height="800" aria-label="Perception plays a 17-track song while a synth's knob is turned and a filter is cabled into its patch"></video>
-          <figcaption><a href="https://perceptionsynth.studio/">Perception</a> From piano roll to synthesizer</figcaption>
+          <figcaption><a href="https://perceptionsynth.studio/">Perception</a> A music studio, from mixer to oscillators</figcaption>
         </figure>
         <figure>
           <video class="loop-film" controls muted loop playsinline preload="none" poster="/assets/videos/vigil-loop-poster.jpg" data-src="/assets/videos/vigil-loop.mp4" width="960" height="600" aria-label="Vigil flags a startup item in a hidden path and shows the evidence"></video>
-          <figcaption><a href="https://github.com/Nimblesite/vigil">Vigil</a> Checks a Mac for spyware</figcaption>
+          <figcaption><a href="https://github.com/Nimblesite/vigil">Vigil</a> Checks Macs for spyware</figcaption>
         </figure>
         <figure>
           <video class="loop-film" controls muted loop playsinline preload="none" poster="/assets/videos/agent-loop-poster.jpg" data-src="/assets/videos/agent-loop.mp4" width="960" height="600" aria-label="Osprey Agent runs failing tests, fixes the code and runs them again"></video>
@@ -81,6 +91,99 @@ date: "git Last Modified"
         </figure>
       </div>
       <a class="text-link" href="/docs/examples/">See every example <span aria-hidden="true">→</span></a>
+    </div>
+  </div>
+</section>
+
+<section class="section language-guide" id="language" aria-labelledby="language-title">
+  <div class="container">
+    <h2 id="language-title">Is Osprey right for my project?</h2>
+    <div class="language-labs">
+      <article id="memory">
+        <div class="home-eyebrow">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h20v12H2zM5 17v3m4-3v3m6-3v3m4-3v3M6 9v4m4-4v4m4-4v4m4-4v4"/></svg>
+          Memory management
+        </div>
+        <h3>Do I need a garbage collector?</h3>
+        <p>No. The <a href="#song">song example</a> runs with tracing GC, Perceus ARC or compile-time ownership. Change one compiler flag to choose.</p>
+        <div class="lab-options" role="radiogroup" aria-label="Memory model">
+          {% for option in [
+            ["gc", "Tracing GC", "The default on macOS and Linux. The collector finds unreachable values and frees them in batches."],
+            ["arc", "Perceus ARC", "Reference counting frees values when the last reference goes away. ARC is the default on phones and WebAssembly, and required on Windows."],
+            ["ownership", "Ownership", "The compiler checks who owns each value and rejects ambiguous ownership."]
+          ] %}
+          <label><input type="radio" name="memory" value="{{ option[0] }}"{% if loop.first %} checked{% endif %}>{{ option[1] }}</label>
+          <div class="lab-result">
+            <code>osprey save.osp --run <strong>--memory={{ option[0] }}</strong></code>
+            <p>{{ option[2] }}</p>
+          </div>
+          {% endfor %}
+        </div>
+        <a class="text-link" href="/docs/memory/">Compare memory models <span aria-hidden="true">→</span></a>
+      </article>
+
+      <article id="gpu">
+        <div class="home-eyebrow">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></svg>
+          GPU computing
+        </div>
+        <h3>Is GPT-2 faster on a GPU?</h3>
+        <p>On an Apple M4 Max, switching the tensor handler from CPU to GPU made training over three times faster. Text generation was slightly slower.</p>
+        <div class="lab-options" role="radiogroup" aria-label="GPT-2 workload">
+          {% for run in gpuExample.timings %}
+          <label><input type="radio" name="workload"{% if loop.first %} checked{% endif %}>{{ run.task }}</label>
+          <div class="lab-result">
+            {% for backend in ["CPU", "Metal", "OpenCL"] %}
+            {% set seconds = run[backend | lower] %}
+            <div class="timing">{{ backend }} <i aria-hidden="true" style="width: {{ seconds / gpuExample.timings[0].cpu * 100 }}%"></i> <span>{{ seconds }} s</span></div>
+            {% endfor %}
+          </div>
+          {% endfor %}
+        </div>
+        <a class="text-link" href="/blog/2026-10-12-gpt2-on-the-gpu-surface/#where-acceleration-helps-today">See the M4 Max measurements <span aria-hidden="true">→</span></a>
+      </article>
+    </div>
+    <div class="language-answers">
+      <article>
+        <h3>Can I use Python or TypeScript?</h3>
+        <p>A <a href="/docs/flavors/#mix-flavors-in-a-project">syntax flavor</a> is a way to write Osprey. Mix Default, ML, Python, TypeScript and Dart (preview) in one project. For existing Python libraries, <a href="/docs/python/interop/#call-python-from-osprey-embed-a-python-library">call CPython</a>.</p>
+      </article>
+      <article>
+        <h3>What does the compiler catch?</h3>
+        <p>The compiler catches missing cases and unhandled requests in code you or an AI agent write. Use <a href="/docs/error-handling/"><code>try</code></a> to turn overflow or division by zero into a Result, even in GPU kernels.</p>
+      </article>
+      <article>
+        <h3>Are typed algebraic effects like dependency injection?</h3>
+        <p>Yes. In the <a href="#song">song example</a>, the app supplies a real disk and the test simulates a full one. The compiler checks both. On native targets, a <a href="/docs/resumptions/">control handler</a> can also stop or resume the work.</p>
+      </article>
+      <article>
+        <h3>Is Osprey memory safe?</h3>
+        <p>Osprey manages memory for you. Its three <a href="/docs/memory/">memory models</a> are designed and tested to prevent use after free, double frees and out-of-bounds access. Calling C leaves those protections behind.</p>
+      </article>
+      <article>
+        <h3>How fast is Osprey compared with Rust and C?</h3>
+        <p>Across 25 small programs, Osprey with ARC took 1.31× Rust’s time and 1.64× C’s. Those are geometric means from the <a href="/benchmarks/">December 2026 Intel Xeon benchmarks</a>. Results vary by workload.</p>
+      </article>
+      <article>
+        <h3>Does Osprey have a package manager?</h3>
+        <p>Yes. <a href="/docs/package-manager/">Add packages</a> from the command line or VS Code. Osprey pins exact versions in <code>osprey.lock</code>, checks the downloads and builds offline.</p>
+      </article>
+      <article>
+        <h3>Can I build a web server?</h3>
+        <p>HTTP and WebSockets are built in. Compile an <a href="/docs/tutorials/express-typescript/">Express app</a> to a native executable. Use <a href="/spec/0011-lightweightfibersandconcurrency/">fibers and channels</a> to handle concurrent work.</p>
+      </article>
+      <article>
+        <h3>Can I share code across iPhone and Android?</h3>
+        <p>Yes. <a href="https://ospreynative.dev/">Osprey Native</a> compiles your screens and logic ahead of time. Issue Inbox uses each phone’s own controls without a JavaScript engine.</p>
+      </article>
+      <article>
+        <h3>How do I debug and test my code?</h3>
+        <p>Set <a href="/docs/installation/#debugging-in-vs-code">breakpoints in VS Code</a>, <a href="/docs/profiling/">profile a running app</a> and <a href="/docs/testing/">run tests with coverage</a>. For bugs your tests miss, <a href="/docs/hunt/">osprey hunt</a> uses KLEE to find inputs that trigger a crash.</p>
+      </article>
+      <article>
+        <h3>Can I put limits on function inputs?</h3>
+        <p>Set a <a href="/docs/guarantees/">range guarantee</a> of 0 to 100 on a volume control. The compiler rejects a call with 101, even from another module. For maths, try the <a href="/docs/proofs/#the-proof-workbench">Proof Workbench</a>.</p>
+      </article>
     </div>
   </div>
 </section>

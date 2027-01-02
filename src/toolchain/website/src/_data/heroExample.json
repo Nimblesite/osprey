@@ -1,6 +1,18 @@
 {
-  "default": "effect Files {\n    write: fn(string) -> Result<int, string>\n}\n\nfn save(song) = match perform Files.write(song) {\n    Success _ => \"Saved\"\n    Error { message: why } => why\n}\n\nlet app = {\n    handle Files { write song => writeFile(\"song.txt\", song) }\n    save(\"Phosphor Drift\")\n}\nlet testRun = {\n    handle Files { write _ => Error { message: \"Disk full\" } }\n    save(\"Phosphor Drift\")\n}\nprint(\"${app}\\n${testRun}\")",
-  "ml": "effect Files\n    write : string => Result<int, string>\n\nsave song = match perform Files.write song\n    Success _ => \"Saved\"\n    Error why => why\n\napp =\n    handle Files\n        write song => writeFile \"song.txt\" song\n    save \"Phosphor Drift\"\n\ntestRun =\n    handle Files\n        write _ => Error(message = \"Disk full\")\n    save \"Phosphor Drift\"\n\nprint \"${app}\\n${testRun}\"",
-  "python": "# osprey: flavor=python\n@effect\nclass Files:\n    def write(song: str) -> Result[int, str]: ...\n\ndef save(song):\n    match perform(Files.write(song)):\n        case Success(): return \"Saved\"\n        case Error(message=why): return why\n\n@handler(Files)\nclass disk:\n    def write(song): return writeFile(\"song.txt\", song)\n@handler(Files)\nclass full:\n    def write(_song): return Error(message=\"Disk full\")\n\nwith disk: print(save(\"Phosphor Drift\"))\nwith full: print(save(\"Phosphor Drift\"))",
+  "default": [
+    "effect Files {\n    write: fn(string) -> Result<int, string>\n}\n\nfn save(song) = match perform Files.write(song) {\n    Success _ => \"Saved\"\n    Error { message: why } => why\n}\n\nlet app = {\n",
+    "    handle Files { write song => writeFile(\"song.txt\", song) }\n",
+    "    save(\"Phosphor Drift\")\n}\nlet testRun = {\n    handle Files { write _ => Error { message: \"Disk full\" } }\n    save(\"Phosphor Drift\")\n}\nprint(\"${app}\\n${testRun}\")"
+  ],
+  "ml": [
+    "effect Files\n    write : string => Result<int, string>\n\nsave song = match perform Files.write song\n    Success _ => \"Saved\"\n    Error why => why\n\napp =\n",
+    "    handle Files\n        write song => writeFile \"song.txt\" song\n",
+    "    save \"Phosphor Drift\"\n\ntestRun =\n    handle Files\n        write _ => Error(message = \"Disk full\")\n    save \"Phosphor Drift\"\n\nprint \"${app}\\n${testRun}\""
+  ],
+  "python": [
+    "# osprey: flavor=python\n@effect\nclass Files:\n    def write(song: str) -> Result[int, str]: ...\n\ndef save(song):\n    match perform(Files.write(song)):\n        case Success(): return \"Saved\"\n        case Error(message=why): return why\n\n@handler(Files)\nclass disk:\n    def write(song): return writeFile(\"song.txt\", song)\n@handler(Files)\nclass full:\n    def write(_song): return Error(message=\"Disk full\")\n\n",
+    "with disk: ",
+    "print(save(\"Phosphor Drift\"))\nwith full: print(save(\"Phosphor Drift\"))"
+  ],
   "output": "Saved\nDisk full"
 }
