@@ -37,10 +37,7 @@ html:has(.home) { scroll-behavior: auto; }
 #example { scroll-margin-top: calc(var(--header-height) + 1rem); }
 .hero .code-result samp { white-space: pre-wrap; line-height: 1.5; }
 .pillars-grid, .app-films { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem; }
-.pillars-grid { grid-column: 1 / -1; }
-.pillars-grid article { border-top: 1px solid var(--outline-variant); padding-top: 1.25rem; }
-.pillars-grid h3 { font-size: 1.2rem; font-weight: 500; letter-spacing: -0.03em; }
-.pillars-grid p, .app-films figcaption { color: var(--on-surface-variant); font-size: 0.94rem; margin-top: 0.5rem; }
+.app-films figcaption { color: var(--on-surface-variant); font-size: 0.94rem; margin-top: 0.5rem; }
 .showcase-section { background: var(--surface-lowest); }
 .native-copy { display: flex; justify-content: space-between; align-items: center; gap: 1.5rem; flex-wrap: wrap; margin-bottom: 2rem; }
 .native-copy h2 { font-size: clamp(2.25rem, 4vw, 3.5rem); font-weight: 500; letter-spacing: -0.05em; }
@@ -50,8 +47,7 @@ html:has(.home) { scroll-behavior: auto; }
 .showcase-credits { margin-top: 0.75rem; color: var(--on-surface-variant); font-size: 0.75rem; }
 .app-films { margin-block: 3rem 1.5rem; }
 .app-films figcaption a { display: block; font-size: 1.1rem; font-weight: 500; }
-.text-link, .showcase-link { display: inline-flex; gap: 0.7rem; align-items: center; width: fit-content; }
-.showcase-link span { font-size: 0.8em; }
+.text-link { display: inline-flex; gap: 0.7rem; align-items: center; width: fit-content; }
 .native-stage { display: grid; grid-template-columns: minmax(0, 1fr) clamp(240px, 24vw, 330px); gap: 2rem; align-items: center; }
 .home .native-stage .mobile-gallery { gap: 0.75rem; }
 .native-stage .mobile-gallery .mobile-capture:nth-child(2) { margin-top: 2.5rem; }
@@ -97,17 +93,17 @@ html:has(.home) { scroll-behavior: auto; }
   .home *, .home *::before, .home *::after { animation: none !important; transition: none !important; }
 }
 
-.hero-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.5rem; font-size: 0.94rem; }
-.hero-description p:last-child, .pillars-grid p { margin-bottom: 0; }
+.hero-description p:last-child { margin-bottom: 0; }
 .language-guide { background: radial-gradient(ellipse at 75% 15%, #77d7f40a, transparent 55%); }
 .language-guide h2 { font-size: clamp(2rem, 4vw, 3.5rem); font-weight: 500; line-height: 1.1; letter-spacing: -0.05em; text-wrap: balance; }
 .language-labs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: clamp(2rem, 6vw, 6rem); }
-.language-reasons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: clamp(1.5rem, 3.5vw, 3.5rem); }
-.language-reasons h3 { font-size: clamp(1.25rem, 1.6vw, 1.45rem); text-wrap: balance; }
+.pillars-grid { margin-top: 2.5rem; }
+.pillars-grid h3 { font-size: clamp(1.25rem, 1.6vw, 1.45rem); text-wrap: balance; }
+.pillars-grid .home-eyebrow { margin-bottom: 0.8rem; }
 .language-guide article { padding-block: 1.6rem; border-top: 1px solid var(--outline-variant); }
 .language-guide h3 { font-size: 1.2rem; font-weight: 550; line-height: 1.25; letter-spacing: -0.025em; margin: 0; }
 .language-guide p { color: var(--on-surface-variant); line-height: 1.65; margin: 0.7rem 0 0; }
-.language-labs { margin: 2.5rem 0 1rem; }
+.language-labs { margin: 1rem 0; }
 .language-labs article { display: flex; flex-direction: column; align-items: start; }
 .language-labs h3 { font-size: clamp(1.45rem, 2vw, 1.8rem); }
 .language-labs .home-eyebrow { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 1rem; }
@@ -130,14 +126,12 @@ html:has(.home) { scroll-behavior: auto; }
 .timing i { height: 0.7rem; border-radius: 2px; background: var(--primary-container); }
 .timing:first-child i { background: var(--secondary); }
 @media (max-width: 900px) {
-  .language-labs, .language-reasons { grid-template-columns: minmax(0, 1fr); }
+  .language-labs { grid-template-columns: minmax(0, 1fr); }
   .language-guide .container { max-width: 720px; }
 }
 @media (max-width: 600px) {
-  .hero-links { justify-content: center; }
   .code-result { flex-wrap: wrap; }
   .code-result button { padding-inline: 0.6rem; font-size: 0.8rem; }
-  .language-labs { margin-top: 1.75rem; }
   .lab-options label { font-size: 0.8rem; padding-inline: 0.2rem; }
   .lab-result { padding: 1rem; }
   .lab-result code { font-size: 0.8rem; }

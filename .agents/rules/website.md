@@ -17,7 +17,7 @@ Read [docs.md](docs.md) too. ❌ = never, do not. 🗑 = delete. → = then.
 🤐 ❌ Mention Google Trends, search volume, keywords or SEO in any page or post  
 🖼 Blog: ≥ 1 image or video per 400 words, each beside the text it shows, with `alt` and caption (Google sets no number; `blog-seo.spec.js` holds ours). Real, current screenshots, ❌ filler  
 ↪ Page deleted, moved or renamed → same commit adds its old URL to [`redirects.json`](../../src/toolchain/website/src/_data/redirects.json), straight to the closest live page, ❌ chains, and fixes links to it ([WEBSITE-REDIRECTS])  
-🕰 Find missing redirects in git history: `git log --no-renames --diff-filter=D --name-only --format= -- '*website/src/docs/*.md' '*website/src/blog/*.md' | sort -u`. Each URL that was live must still load or redirect  
+🕰 Find missing redirects in full git history. ❌ In a shallow clone (`git rev-parse --is-shallow-repository`), which shows none: use `git clone --bare --filter=blob:limit=30k`. There, `git log --no-renames --diff-filter=D --name-only --format= -- '*website/src/*.md' '*website/src/*.njk' '*website/src/*.html' | sort -u`, with each page's old `permalink`. Generated pages: compare the live `sitemap.xml` with the new build. Each URL that was live must still load or redirect  
 🔗 Claims, benchmarks and comparisons link to their source. ❌ Invented numbers or quotes  
 🏷 Every page: unique title and description, canonical URL, social image. Posts: author, real publish date; update date only after a real change  
 📱 Works on phone and desktop, light and dark, by keyboard: ❌ console errors, broken links, sideways scroll  

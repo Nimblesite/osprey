@@ -10,10 +10,10 @@ const REDIRECTS = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../src/_da
 const internal = REDIRECTS.filter(({ to }) => to.startsWith("/"));
 
 test("every moved page redirects to a page that exists", async ({ page }) => {
-  expect(REDIRECTS.length).toBeGreaterThanOrEqual(24);
+  expect(REDIRECTS.length).toBeGreaterThanOrEqual(59);
   expect(new Set(REDIRECTS.map(({ from }) => from)).size).toBe(REDIRECTS.length);
   for (const { from, to, title } of REDIRECTS) {
-    expect(from, from).toMatch(/^\/[a-z0-9/-]*\/$/);
+    expect(from, from).toMatch(/^\/[A-Za-z0-9_/-]*\/$/);
     expect(to, from).toMatch(/^(\/|https:\/\/)/);
     expect(REDIRECTS.some((r) => r.from === to.split("#")[0]), `${from} chains to another redirect`).toBe(false);
     const html = fs.readFileSync(path.join(SITE, from, "index.html"), "utf8");

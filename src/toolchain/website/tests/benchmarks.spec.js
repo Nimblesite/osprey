@@ -283,7 +283,7 @@ test("homepage memory choices run the same sign-up example under each compiler m
   for (const mode of ["arc", "ownership", "gc"]) {
     const command = await memory.locator("code:visible").innerText();
     expect(command).toBe("osprey signup.osp --run --memory=" + mode);
-    expect(runOsprey([...command.split(" ").slice(1), "--quiet", "--warnings-as-errors"], { cwd })).toBe("Welcome, ada@example.com\nTry again later: database offline\n");
+    expect(runOsprey([...command.split(" ").slice(1), "--quiet", "--warnings-as-errors"], { cwd })).toBe("Welcome, ada@example.com\nTry again later: offline\n");
     expect(fs.readFileSync(path.join(cwd, "users.txt"), "utf8")).toBe("ada@example.com");
     fs.unlinkSync(path.join(cwd, "users.txt"));
     await page.keyboard.press("ArrowRight");

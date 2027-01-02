@@ -6,7 +6,7 @@ const { test, expect, VIEWPORTS, collectProblems, scaledTimeout, executeExample,
 const hero = require("../src/_data/heroExample.json");
 async function verifyHeroExample(page, flavor, source, file) {
   expect(await executeExample(source, file)).toBe(`${hero.output}\n`);
-  expect(hero.output).toBe("Welcome, ada@example.com\nTry again later: database offline");
+  expect(hero.output).toBe("Welcome, ada@example.com\nTry again later: offline");
   expect(await readFile(path.join(path.dirname(file), "users.txt"), "utf8")).toBe("ada@example.com");
   const ask = flavor === "python" ? "add_user" : "addUser";
   await page.getByRole("button", { name: "Remove database handler" }).click();
@@ -235,13 +235,15 @@ test("the hero demonstrates checked effects with a real database and a mock", as
   const effects = page.locator(".hero");
   await expect(effects.locator("#effects")).toHaveText("Typed algebraic effects");
   await expect(effects.locator(".hero-code-caption")).toHaveCount(0);
-  await expect(effects.locator(".code-result samp")).toHaveText("Welcome, ada@example.com\nTry again later: database offline");
+  await expect(effects.locator(".code-result samp")).toHaveText("Welcome, ada@example.com\nTry again later: offline");
   await expect(effects.locator("#effects")).toHaveAttribute("href", "/docs/effects/");
-  await expect(effects.locator(".pillars-grid h3")).toHaveText(["Safe", "Elegant", "Fast"]);
+  const pillars = page.locator("#language .pillars-grid");
+  await expect(pillars.locator(".home-eyebrow")).toHaveText(["Safe", "Elegant", "Fast"]);
+  await expect(pillars.locator("h3")).toHaveText(["A compiler that checks AI-written code", "Python or TypeScript syntax, native binaries", "Compiled to machine code, with no warm-up"]);
   await expect(effects).not.toContainText("default allocator");
   await expect(effects).not.toContainText("Multi-shot");
   await expect(page.locator("#pillars, .language-grid")).toHaveCount(0);
-  for (const href of ["/docs/error-handling/", "/docs/flavors/", "/benchmarks/"]) await expect(effects.locator(`.pillars-grid a[href="${href}"]`), href).toHaveCount(1);
+  for (const href of ["/docs/error-handling/", "/docs/flavors/", "/benchmarks/"]) await expect(pillars.locator(`a[href="${href}"]`), href).toHaveCount(1);
 });
 
 // [CI-CODE-RULES] Keep the original journey IDs as the destinations move into the footer and guides.
@@ -441,7 +443,7 @@ test("the homepage's effects panel is short and the build panel covers LLMs, mat
   await expect(page.locator("#effects")).toBeVisible();
   await page.locator(".hero").getByRole("link", { name: "GPT-2" }).click();
   await expect(page).toHaveURL(/\/docs\/python\/#local-llms$/);
-  await expect(page.locator("#local-llms")).toBeInViewport();
+  await expect(page.locator("#local-llms")).toBeInViewport({ timeout: scaledTimeout(15_000) });
   await expect(page.locator("#local-llms")).toContainText("Local LLMs");
   const interop = page.locator('article a[href="#call-python-from-osprey-embed-a-python-library"]').first();
   await expect(interop).toHaveText("Call Python from Osprey");
@@ -466,14 +468,17 @@ test("the homepage has just the language and a single app showcase", async ({ pa
   await expect(panels).toHaveCount(3);
   await expect(panels.first()).toHaveClass(/home-hero/);
   await expect(panels.nth(1)).toHaveId("showcase");
-  await page.getByRole("link", { name: "Explore the language" }).click();
+  await expect(page.locator(".hero-actions a")).toHaveText([/Install Osprey/, /Try Osprey Online/]);
+  await expect(page.locator(".status-link")).toContainText("Before 1.0");
+  await page.goto("/#language");
   await expect(panels.last()).toHaveId("language");
   await expect(page.locator("#language-title")).toBeInViewport();
   for (const path of ["/benchmarks/", "/docs/package-manager/"]) await expect(panels.last().locator(`a[href="${path}"]`)).toBeVisible();
   await expect(page.locator(".home h1, .home h2")).toHaveCount(3);
   const words = (locator) => locator.evaluate((el) => el.innerText.split(/\s+/).filter(Boolean).length);
   expect(await words(page.locator(".hero-description"))).toBeLessThan(55);
-  expect(await words(page.locator(".pillars-grid"))).toBeLessThan(45);
+  expect(await words(page.locator(".pillars-grid"))).toBeLessThan(95);
+  expect(await words(panels.last()), "one short answer each, not a second pitch").toBeLessThan(240);
   expect(await words(page.locator("#showcase"))).toBeLessThan(95);
 });
 

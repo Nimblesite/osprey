@@ -1,18 +1,18 @@
 {
   "default": [
     "effect Database {\n    addUser: fn(string) -> Result<int, string>\n}\n\nfn signUp(email) = match perform Database.addUser(email) {\n    Success _ => \"Welcome, ${email}\"\n    Error { message: why } => \"Try again later: ${why}\"\n}\n\nlet production = {\n",
-    "    handle Database { addUser email => writeFile(\"users.txt\", email) }\n",
-    "    signUp(\"ada@example.com\")\n}\nlet mocked = {\n    handle Database { addUser _ => Error { message: \"database offline\" } }\n    signUp(\"ada@example.com\")\n}\nprint(\"${production}\\n${mocked}\")"
+    "    handle Database {\n        addUser email => writeFile(\"users.txt\", email)\n    }\n",
+    "    signUp(\"ada@example.com\")\n}\nlet mocked = {\n    handle Database {\n        addUser _ => Error { message: \"offline\" }\n    }\n    signUp(\"ada@example.com\")\n}\nprint(\"${production}\\n${mocked}\")"
   ],
   "ml": [
     "effect Database\n    addUser : string => Result<int, string>\n\nsignUp email = match perform Database.addUser email\n    Success _ => \"Welcome, ${email}\"\n    Error why => \"Try again later: ${why}\"\n\nproduction =\n",
     "    handle Database\n        addUser email => writeFile \"users.txt\" email\n",
-    "    signUp \"ada@example.com\"\n\nmocked =\n    handle Database\n        addUser _ => Error(message = \"database offline\")\n    signUp \"ada@example.com\"\n\nprint \"${production}\\n${mocked}\""
+    "    signUp \"ada@example.com\"\n\nmocked =\n    handle Database\n        addUser _ => Error(message = \"offline\")\n    signUp \"ada@example.com\"\n\nprint \"${production}\\n${mocked}\""
   ],
   "python": [
-    "# osprey: flavor=python\n@effect\nclass Database:\n    def add_user(email: str) -> Result[int, str]: ...\n\ndef sign_up(email):\n    match perform(Database.add_user(email)):\n        case Success(): return f\"Welcome, {email}\"\n        case Error(message=why): return f\"Try again later: {why}\"\n\n@handler(Database)\nclass production:\n    def add_user(email): return writeFile(\"users.txt\", email)\n@handler(Database)\nclass mock:\n    def add_user(_email): return Error(message=\"database offline\")\n\n",
+    "# osprey: flavor=python\n@effect\nclass Database:\n    def add_user(email: str) -> Result[int, str]: ...\n\ndef sign_up(email):\n    match perform(Database.add_user(email)):\n        case Success(): return f\"Welcome, {email}\"\n        case Error(message=why): return f\"Try again later: {why}\"\n\n@handler(Database)\nclass production:\n    def add_user(email): return writeFile(\"users.txt\", email)\n@handler(Database)\nclass mock:\n    def add_user(_email): return Error(message=\"offline\")\n\n",
     "with production: ",
     "print(sign_up(\"ada@example.com\"))\nwith mock: print(sign_up(\"ada@example.com\"))"
   ],
-  "output": "Welcome, ada@example.com\nTry again later: database offline"
+  "output": "Welcome, ada@example.com\nTry again later: offline"
 }
