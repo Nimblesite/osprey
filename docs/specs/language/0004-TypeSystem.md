@@ -1604,7 +1604,7 @@ fn retry() = "connection refused"
 fn report() = "connection refused" // warning: The literal `"connection refused"` is written 3 times in this file. Name it once as a constant and use that.
 ```
 
-Write `let refusal = "connection refused"` once and use the name. Literals in patterns are not counted, because a pattern cannot name a constant. Two literals that differ in any character are different literals. A message quotes at most 32 characters of the literal. The count is per file as written, before project assembly, so two files that each write a literal twice are not reported. Implemented in `osprey-types/src/repeated_literal.rs`.
+Write `let refusal = "connection refused"` once and use the name. Literals in patterns are not counted, because a pattern cannot name a constant. Neither are the words a flavor adds while it lowers a file, such as the name of a Clojure function or keyword, because they stand nowhere as a string. Two literals that differ in any character are different literals. A message quotes at most 32 characters of the literal. The count is per file as written, before project assembly, so two files that each write a literal twice are not reported. Implemented in `osprey-types/src/repeated_literal.rs`.
 
 ## Consecutive prints `[TYPE-WARNINGS-CONSECUTIVE-PRINT]`
 

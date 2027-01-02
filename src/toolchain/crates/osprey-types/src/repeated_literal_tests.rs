@@ -73,3 +73,21 @@ fn a_very_long_literal_is_shortened_in_the_message() {
         )]
     );
 }
+
+/// The spec counts literals "as written": the names of functions and keywords, and the words of `assert`, are the
+/// compiler's or are no strings, so only the strings of the program count.
+#[test]
+fn clojure_counts_the_strings_of_the_program_and_not_the_words_the_compiler_adds() {
+    let quiet = "(ns long-space-name)\n(defn long-function [x] x)\n(println (long-function 1) (long-function 2) (long-function 3))\n(println (map long-function [1]) (map long-function [2]) (map long-function [3]))\n(assert (= 1 1))\n(assert (= 2 2) \"two\")\n(assert (= 3 3))\n(println (:connection-refused {:connection-refused 1}) (get {} :connection-refused))\n(println 'connection-refused 'connection-refused 'connection-refused)\n";
+    let warned = |source| {
+        let own =
+            |program: &_| repeated_literals(&crate::bundled::own_code(program, Flavor::Clojure));
+        crate::lint_test_support::warned(Flavor::Clojure, source, own, REPEATED_LITERAL)
+    };
+    assert_eq!(warned(quiet), Vec::<(String, u32)>::new());
+    let written = "(assert true \"connection refused\")\n(assert true \"connection refused\")\n(println \"connection refused\" :connection-refused)\n";
+    assert_eq!(
+        warned(written),
+        [("The literal `\"connection refused\"` is written 3 times in this file. Name it once in a zero-argument function and call that.".to_owned(), 1)]
+    );
+}

@@ -22,6 +22,20 @@ use form::Form;
 /// The namespace of the runtime and the library every program is bundled with.
 pub(crate) const BUNDLED_NAMESPACE: &str = "clojure_core";
 
+/// The runtime function that holds a literal of the program.
+const HOLDS_LITERAL: &str = "held";
+
+/// Whether the texts given to `function` are the lowering's own, such as the
+/// name of a keyword or of a function, and no string of the program.
+#[must_use]
+pub fn takes_compiler_words(function: &str) -> bool {
+    osprey_ast::symbol::demangle(function).is_some_and(|source| {
+        source
+            .split_once("::")
+            .is_some_and(|(space, name)| space == BUNDLED_NAMESPACE && name != HOLDS_LITERAL)
+    })
+}
+
 /// The namespace a program's own functions live in.
 const PROGRAM_NAMESPACE: &str = "clojure";
 

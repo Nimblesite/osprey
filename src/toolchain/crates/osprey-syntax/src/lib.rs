@@ -229,6 +229,8 @@ pub fn outline_names(program: &Program) -> Option<fn(&str) -> Option<String>> {
     clojure::is_lowered(program).then_some(clojure::written_name)
 }
 
+pub use clojure::takes_compiler_words;
+
 /// Whether `namespace` is one a flavor bundles its own runtime under.
 #[must_use]
 pub fn is_bundled_namespace(namespace: &str) -> bool {
