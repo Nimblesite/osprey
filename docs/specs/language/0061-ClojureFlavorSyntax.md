@@ -40,7 +40,7 @@ A `.clj` file is Clojure. So is a source whose first lines hold `;; osprey: flav
 | `'(1 a)`, `'name` | the form itself, as data |
 | `#(+ % %2)` | a function of `%1` and `%2` |
 
-A number outside 64 bits, a ratio, an `N` or `M` number, a key without a value and a key written twice are refused.
+A number outside 64 bits, a ratio, an `N` or `M` number, a key without a value and a key written twice are refused. A literal map or set whose keys only turn out equal when it is built, as `#{a b}` may, throws `IllegalArgumentException` with `Duplicate key`, as in Clojure. `hash-map`, `set` and the like take equal keys.
 
 ## Values — [FLAVOR-CLOJURE-VALUES]
 
@@ -96,9 +96,9 @@ Sequences are whole lists, never lazy. `map` and `filter` do their work when the
 
 ## Errors — [FLAVOR-CLOJURE-ERRORS]
 
-`(throw (ex-info message data))`, `(throw (Exception. message))` and `try` with `catch` and `finally` work as in Clojure. `catch` takes `Throwable`, `Exception`, `RuntimeException`, `ExceptionInfo`, `ArithmeticException`, `ClassCastException`, `IllegalArgumentException`, `IllegalStateException`, `IndexOutOfBoundsException`, `NumberFormatException` and `UnsupportedOperationException`. `ex-message`, `ex-data`, `ex-cause` and `.getMessage` read one.
+`(throw (ex-info message data))`, `(throw (Exception. message))` and `try` with `catch` and `finally` work as in Clojure. `catch` takes `Throwable`, `Exception`, `RuntimeException`, `ExceptionInfo`, `ArithmeticException`, `ClassCastException`, `IllegalArgumentException`, `IllegalStateException`, `IndexOutOfBoundsException`, `NullPointerException`, `NumberFormatException` and `UnsupportedOperationException`. `ex-message`, `ex-data`, `ex-cause` and `.getMessage` read one.
 
-An error the runtime throws has Clojure's class. Its message is Clojure's for `Divide by zero` and `long overflow`. For a value of the wrong kind it is Osprey's own, and says what the value is: `A string is not a number: "x"`.
+An error the runtime throws has Clojure's class. Its message is Clojure's for `Divide by zero` and `long overflow`. For a value of the wrong kind it is Osprey's own, and says what the value is: `A string is not a number: "x"`. `nil` in the place of a number, a function or a named value throws `NullPointerException`.
 
 ## Not supported — [FLAVOR-CLOJURE-REFUSED]
 

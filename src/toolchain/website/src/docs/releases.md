@@ -8,7 +8,7 @@ tags:
 - versions
 ---
 
-Every published Osprey release, newest first, with the changes it shipped. Each version links to its notes and downloads. The full release history is also on [GitHub Releases](https://github.com/Nimblesite/osprey/releases).
+[Install Osprey](/docs/installation/) or check [feature support by platform](/status/#target-support). Select a version for its downloads and release notes on [GitHub Releases](https://github.com/Nimblesite/osprey/releases).
 
 {% if releases.list.length %}
 {% for r in releases.list %}
@@ -27,5 +27,3 @@ See the [release notes]({{ r.url }}).
 {% else %}
 The release list was unavailable when this page was built.
 {% endif %}
-
-To install the latest release, follow [Installing Osprey](/docs/installation/). [Feature status](/status/) describes what each part of the language supports today.

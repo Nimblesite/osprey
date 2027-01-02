@@ -34,7 +34,7 @@ pub(super) fn list(values: Vec<Expr>) -> Expr {
 
 /// A literal as an `any`, so both arms of a branch have one type.
 pub(super) fn held(literal: Expr) -> Expr {
-    kernel("held", vec![literal])
+    kernel(super::HOLDS_LITERAL, vec![literal])
 }
 
 pub(super) fn nil() -> Expr {

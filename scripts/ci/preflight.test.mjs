@@ -126,7 +126,7 @@ test('every make check in the PR workflows is planned, inside the step that runs
 
 test('checks that are not make targets run too: static analysis, browsers, the emulator and the containers', () => {
   for (const [pattern, directory] of [[/^cargo fmt .* --check$/, '.'], [/^cargo clippy .*-D warnings$/, '.'], [/^npm run lint$/, './src/toolchain/vscode-extension'],
-    [/^npm test$/, './src/toolchain/website']]) {
+    [/^npm test -- --shard=1\/2$/, './src/toolchain/website'], [/^npm test -- --shard=2\/2$/, './src/toolchain/website']]) {
     assert.equal(find(pattern)?.directory, directory, String(pattern))
   }
 })
@@ -147,13 +147,25 @@ test('a check that opens windows runs under Xvfb only on a Linux host with no sc
   const shell = ['bash', ['-c', suite.command]]
   assert.equal(suite.display, true)
   assert.deepEqual(displayed(suite, shell, 'linux', ''), ['xvfb-run', ['-a', 'bash', '-c', suite.command]])
-  for (const [host, screen] of [['linux', ':0'], ['macos', '']]) assert.deepEqual(displayed(suite, shell, host, screen), shell)
+  for (const [host, screen] of [['linux', ':0'], ['windows', '']]) assert.deepEqual(displayed(suite, shell, host, screen), shell)
   assert.deepEqual(displayed(find(/^make _test_rust$/), shell, 'linux', ''), shell)
+})
+
+test('on a Mac every check that opens windows runs in the headless container, and no other does [CI-LINUX-HEADLESS]', () => {
+  const shell = ['bash', ['-c', 'true']]
+  const container = ['make', ['vsix-headless']]
+  const windowed = plan().filter((step) => step.display)
+  assert.deepEqual(windowed.map((step) => step.command), ['make _test_vscode_extension'], 'what the container runs')
+  for (const step of plan()) {
+    for (const screen of ['', ':0']) assert.deepEqual(displayed(step, shell, 'macos', screen), step.display ? container : shell, step.name)
+  }
 })
 
 test('the website suite gets its Flosprey fixture first, and the laid canaries run only in a throwaway checkout', () => {
   const fixture = commands.indexOf('bash scripts/ci/fetch-flosprey.sh')
-  assert.ok(fixture >= 0 && fixture < commands.indexOf('npm test'))
+  const halves = ['1/2', '2/2'].map((half) => commands.indexOf(`npm test -- --shard=${half}`))
+  assert.ok(fixture >= 0 && halves.every((half) => fixture < half), 'both halves run, after the fixture')
+  assert.equal(commands.filter((command) => command.includes('docs/book check-examples')).length, 1, 'the book is checked once')
   const before = process.env.CI
   try {
     delete process.env.CI

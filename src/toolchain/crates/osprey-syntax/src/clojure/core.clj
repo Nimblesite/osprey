@@ -444,4 +444,4 @@
 (defn ex-data [a] (osprey/exData a))
 (defn ex-cause [a] (osprey/exCause a))
 (defn osprey/no-match [a] (osprey/noMatch a))
-(defn osprey/fail-with [message] (osprey/failWith "AssertionError" message))
+(defn osprey/fail-assert [message] (osprey/failWith "AssertionError" (osprey/str ["Assert failed: " message])))

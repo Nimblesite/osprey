@@ -10,7 +10,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from page import fmt_time, page_fragment, ratios, summary, value_table, wins
+from page import fmt_time, page_fragment, ratios, summary, value_table, wins, version_of
 from report import bake, load, render, update_readme, was_busy
 from runs import by_machine, machine_of, present_langs, read_runs, save_run, unlabelled
 
@@ -152,16 +152,26 @@ class HeadlineTests(unittest.TestCase):
         for day in ("2026-12-11", "2026-11-05"):
             self.assertIn(f'<p data-machine="apple-m4-max">On {day}, each program', page)
 
-    def test_a_column_is_its_latest_full_run_and_never_mixes_versions(self) -> None:
+    def test_a_column_is_its_latest_full_run_and_names_every_version_in_it(self) -> None:
         def codon(date: str, version: str, mean: float, count: int, **extra: object) -> dict:
             return self.codon_run(date=date, tools={"Codon": version}, cases={f"p{n}": {"codon": self.cell(mean)} for n in range(count)}, **extra)
         partial, newer, older = codon("2026-12-03", "3", 0.3, 1), codon("2026-12-02", "2", 0.2, 2), codon("2026-12-01", "1", 0.1, 4)
         busy = codon("2026-12-04", "4", 0.4, 4, busy=True)
         (machine,) = by_machine({"b": busy, "p": partial, "n": newer, "o": older}).values()
         self.assertIs(machine["columns"]["codon"], newer, "half the programs is enough, a quarter is not")
-        self.assertEqual({n: c["codon"]["mean"] for n, c in machine["cases"].items()}, {"p0": 0.2, "p1": 0.2})
-        self.assertEqual(machine["runs"], [newer], "a run that gives no column is not listed")
-        self.assertEqual(by_machine({"b": busy}), {}, "a busy machine's times compare with nothing")
+        self.assertEqual({n: c["codon"]["mean"] for n, c in machine["cases"].items()}, {"p0": 0.2, "p1": 0.2, "p2": 0.1, "p3": 0.1},
+                         "only a program the column's run lacks comes from another")
+        self.assertEqual(machine["runs"], [newer, older], "a run that gives no figure is not listed")
+        self.assertEqual(version_of("codon", machine), "2, 1")
+        (alone,) = by_machine({"b": busy}).values()
+        self.assertEqual(version_of("codon", alone), "4, busy machine", "no quieter run has the language")
+
+    def test_an_osprey_column_is_always_one_commit(self) -> None:
+        def osprey(date: str, commit: str, count: int) -> dict:
+            return self.codon_run(date=date, tools={"Osprey": commit, "Clang": "23"}, cases={f"p{n}": {"osprey-arc": self.cell(0.5)} for n in range(count)})
+        newer, older = osprey("2026-12-02", "bbb", 2), osprey("2026-12-01", "aaa", 4)
+        (machine,) = by_machine({"n": newer, "o": older}).values()
+        self.assertEqual((machine["runs"], sorted(machine["cases"]), version_of("osprey-arc", machine)), ([newer], ["p0", "p1"], "bbb"))
 
     def test_a_language_no_run_measured_has_an_empty_column_until_one_does(self) -> None:
         run = self.one_run()
@@ -196,12 +206,13 @@ class HeadlineTests(unittest.TestCase):
             self.assertIsNone(bake(runs))
             self.assertEqual(list(includes.iterdir()), [])
             save_run(runs, "2026-01-01 Busy CPU", self.one_run(busy=True))
-            self.assertIsNone(bake(runs), "nothing quiet to show")
+            self.assertIn(", busy machine</span>", bake(runs).read_text(), "a busy run always says so")
             save_run(runs, "2026-01-02 Good CPU", self.one_run())
             page = bake(runs)
             self.assertEqual([p.name for p in includes.iterdir()], ["benchmarks-tables.html"])
             self.assertIn("bench-page", page.read_text())
             self.assertNotIn("no-cpu", page.read_text())
+            self.assertNotIn(", busy machine</span>", page.read_text(), "a quieter run takes its place")
 
     def test_a_saved_run_is_never_overwritten(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

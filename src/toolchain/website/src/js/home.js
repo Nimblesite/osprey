@@ -1,10 +1,10 @@
-// The flight is a pre-rendered film: no perpetual canvas or animation loop.
-const video = document.querySelector('#flight-video');
+// Every film on the page is pre-rendered: each loads and plays only while it is on screen.
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-let visible = false;
+const films = document.querySelectorAll('#flight-video, .loop-film');
+const visible = new WeakSet();
 
-async function syncMotion() {
-  if (reduced.matches || navigator.connection?.saveData || !visible || document.hidden) return video.pause();
+async function syncMotion(video) {
+  if (reduced.matches || navigator.connection?.saveData || !visible.has(video) || document.hidden) return video.pause();
   video.muted = true;
   if (!video.getAttribute('src')) video.src = video.dataset.src;
   try {
@@ -15,13 +15,18 @@ async function syncMotion() {
   }
 }
 
-reduced.addEventListener('change', syncMotion);
-navigator.connection?.addEventListener('change', syncMotion);
-document.addEventListener('visibilitychange', syncMotion);
-new IntersectionObserver(([entry]) => {
-  visible = entry.isIntersecting;
-  void syncMotion();
-}, { threshold: 0.1 }).observe(video);
+const syncAll = () => films.forEach((video) => void syncMotion(video));
+reduced.addEventListener('change', syncAll);
+navigator.connection?.addEventListener('change', syncAll);
+document.addEventListener('visibilitychange', syncAll);
+const onScreen = new IntersectionObserver((entries) => {
+  for (const { target, isIntersecting } of entries) {
+    if (isIntersecting) visible.add(target);
+    else visible.delete(target);
+    void syncMotion(target);
+  }
+}, { threshold: 0.1 });
+for (const video of films) onScreen.observe(video);
 const flavorControls = document.querySelectorAll('.flavor-controls button[data-flavor]');
 
 function selectFlavor(button) {
@@ -30,7 +35,7 @@ function selectFlavor(button) {
     control.setAttribute('aria-pressed', String(control === button));
   }
   for (const source of document.querySelectorAll('[data-source-flavor]')) {
-    source.hidden = source.dataset.sourceFlavor !== flavor;
+    source.inert = source.dataset.sourceFlavor !== flavor;
   }
   document.querySelector('#source-extension').textContent = { default: '.osp', ml: '.ospml', python: '.py' }[flavor];
 }
@@ -39,7 +44,7 @@ for (const button of flavorControls) {
   button.addEventListener('click', () => selectFlavor(button));
 }
 
-const sections = document.querySelectorAll('.home .section-heading, .home .language-grid article');
+const sections = document.querySelectorAll('.home .native-copy, .home .pillars-grid article');
 const reveal = new IntersectionObserver((entries) => {
   for (const entry of entries) {
     if (!entry.isIntersecting) continue;

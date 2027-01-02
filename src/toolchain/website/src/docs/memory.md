@@ -2,14 +2,14 @@
 layout: page
 mlTwins: manual
 title: "Memory management and memory safety: garbage collection, ARC and ownership"
-description: "Osprey is memory safe with no manual memory management. Choose tracing garbage collection, Perceus reference counting (ARC) or compile-time ownership with one flag, and check for memory leaks."
+description: "Compare tracing garbage collection, Perceus ARC and compile-time ownership in Osprey. Run one program under all three models and check for memory leaks."
 permalink: /docs/memory/
 tags: [memory, memory-safety, garbage-collection, arc, ownership]
 ---
 
-Osprey is a memory safe language. You never allocate or free memory by hand. The language is designed so that a program can't free a value twice, read memory after it is freed (use after free) or run past the end of a buffer. The compiler and runtime reclaim memory for you.
+Osprey manages memory for you. Its three memory models are designed and tested to prevent double frees, use after free and out-of-bounds access. [Calling C](/docs/c-abi/) takes you outside those protections.
 
-How they reclaim it is your choice. Pick one of three memory models with a single flag; your code stays the same:
+Choose a model with one compiler flag. For memory safety without a garbage collector, use ARC or ownership.
 
 | Memory model | Flag | How it reclaims memory | Choose it when |
 | --- | --- | --- | --- |
@@ -115,7 +115,7 @@ The same program runs under GC and ARC and prints `[0, 1, 4, 4] [0, 1, 4, 5]`. O
 
 ## How memory safety is checked
 
-By tests. Nothing in this section is [formally proven](/docs/proofs/formal-verification/#where-osprey-stands-today): not the garbage collector, not ARC, not ownership and not the borrow checker.
+The compiler and runtime use the checks below. The [formal verification guide](/docs/proofs/formal-verification/#where-osprey-stands-today) explains which properties still lack proofs.
 
 - The test programs run under each memory model. Under ARC and ownership, each must finish with no memory left alive.
 - Many of the C runtime's suites also run under AddressSanitizer, which stops a run that reads freed memory or runs past the end of a buffer.

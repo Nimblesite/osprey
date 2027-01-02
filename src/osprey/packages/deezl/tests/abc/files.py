@@ -61,7 +61,7 @@ def whole(word):
 
 def bytes_of(path):
     """The bytes of a file as numbers. A MIDI file is no text, so od writes them down first."""
-    code = run(f"od -An -v -tu1 -w1 '{path}' > '{path}.bytes'")
+    code = run(f"od -An -v -tu1 '{path}' | grep -oE '[0-9]+' > '{path}.bytes'")
     return mapList(lines(text(f"{path}.bytes")), whole) if code == 0 else []
 
 

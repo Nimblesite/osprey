@@ -3,14 +3,12 @@
 //! This crate hosts **flavor** folders that each parse a source surface and
 //! lower it to the one shared [`osprey_ast::Program`]: [`default`] (C-style
 //! braces, tree-sitter), [`ml`] (layout, curry-by-default, hand-written),
-//! [`python`] (a typed Python syntax subset, tree-sitter), [`typescript`] and
-//! [`dart`] (typed subsets of each).
-//! Everything in this module is flavor-neutral — the [`Flavor`] selector, the
-//! [`Parsed`] result, and the dispatch that routes source to a flavor's
-//! frontend. Past lowering, nothing may tell the flavors apart
-//! ([FLAVOR-BOUNDARY], docs/specs/language/0023-LanguageFlavors.md). `parse_program` is
-//! the public entry; errors are collected, never fatal, so the frontend never
-//! panics on bad input and always produces a best-effort AST.
+//! [`python`] (a typed Python syntax subset, tree-sitter), [`typescript`] and [`dart`] (typed subsets of each) and
+//! [`clojure`] (values that are all `any`). Everything in this module is flavor-neutral — the [`Flavor`] selector,
+//! the [`Parsed`] result, and the dispatch that routes source to a flavor's frontend. Past lowering, nothing may tell
+//! the flavors apart ([FLAVOR-BOUNDARY], docs/specs/language/0023-LanguageFlavors.md). `parse_program` is the public
+//! entry; errors are collected, never fatal, so the frontend never panics on bad input and always produces a
+//! best-effort AST.
 
 use osprey_ast::{Position, Program};
 
@@ -53,6 +51,7 @@ mod typescript;
 
 pub use annotation_edits::{annotation_edits, AnnotationEdit, AnnotationTarget, SourceEdit};
 pub use binding_ranges::{binding_ranges, binding_scope, BindingKind, BindingRange};
+pub use clojure::takes_compiler_words;
 pub use closing_runs::{closing_runs, ClosingRun, MIN_CLOSING_RUN};
 pub(crate) use default::parse_tree;
 pub use ml::{ml_line_layout, DEEPER_LINE_FIX};

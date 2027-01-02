@@ -142,3 +142,25 @@ _vsix_install:
 	  echo "  extension host until reloaded (0.0.0-dev never changes, so no prompt):"; \
 	  echo "      Cmd+Shift+P -> Developer: Reload Window"; \
 	fi
+
+# [CI-LINUX-HEADLESS] The source is unpacked afresh in each container, with new file times, so Cargo never takes a changed
+# file for an old one. Volumes keep what is slow to fetch or build. The host gets the coverage summary its gate reads.
+HEADLESS := osprey-headless
+HEADLESS_CACHES := target:/workspace/target modules:/workspace/$(EXT_DIR)/node_modules \
+  vscode:/workspace/$(EXT_DIR)/.vscode-test crates:/home/vscode/.cargo/registry
+.PHONY: _vsix_headless _vsix_in_container
+_vsix_headless:
+	docker build --target headless --tag $(HEADLESS) --file .devcontainer/Dockerfile .
+	$(MKDIR) $(EXT_DIR)/coverage
+	set -o pipefail; tree=$$(git stash create) && git archive "$${tree:-HEAD}" | docker run --rm --interactive --init \
+	  --shm-size 2g --cap-add SYS_PTRACE --security-opt seccomp=unconfined --env OSPREY_TEST_GREP \
+	  $(foreach cache,$(HEADLESS_CACHES),--volume $(HEADLESS)-$(cache)) \
+	  --volume "$(CURDIR)/$(EXT_DIR)/coverage:/coverage" $(HEADLESS) bash -euo pipefail -c \
+	  'tar -xm && git init -q && git add --all && git -c user.name=headless -c user.email=headless@localhost commit -q -m checkout && make _vsix_in_container && cp $(EXT_DIR)/coverage/coverage-summary.json /coverage/'
+
+_vsix_in_container: $(EXT_NODE_DEPS)
+	$(COMPILER_BUILD)
+	$(MAKE) _runtime _runtime_wasm
+	cd $(EXT_DIR) && npm run compile
+	$(MAKE) _vsix_bundle
+	xvfb-run -a $(MAKE) _test_vscode_extension

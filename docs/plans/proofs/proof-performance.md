@@ -1,6 +1,6 @@
 # High-Priority Plan: Proof Kernel & Emitted-IR Verification Performance [PROOF-PERF]
 
-**Open issues:** [#529](https://github.com/Nimblesite/osprey/issues/529) `decide` theorem takes over 50x longer than Lean's kernel
+**Open issues:** [#529](https://github.com/Nimblesite/osprey/issues/529) `decide` theorem takes over 50x longer than Lean's kernel · [#808](https://github.com/Nimblesite/osprey/issues/808) why emitted-IR proof gates take 20-45 minutes · [#805](https://github.com/Nimblesite/osprey/issues/805) `proof-coverage` takes over 20 minutes and can fail silently · [#1040](https://github.com/Nimblesite/osprey/issues/1040) the GC build of the batch checker is 1.85 times slower than ARC
 
 **Priority:** P0 (CI critical path & timeout risk — `Tests: proof kernel and emitted IR (ownership runtime, safety)` in [run 47617749200 / job 145983378898](https://github.com/Nimblesite/osprey/actions/runs/47617749200/job/145983378898) took **23m 28s** against a 25m timeout ceiling).
 **Status:** Plan only (not yet implemented).

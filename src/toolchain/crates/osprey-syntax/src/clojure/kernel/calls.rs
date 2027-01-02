@@ -19,7 +19,7 @@ fn clj_call(f: any, args: List<any>) -> any = match f {
         1 => clj_nth(f, clj_at(args, 0))
         _ => clj_arity("a vector", args)
     }
-    _ => clj_fail("ClassCastException", "${clj_kindName(f)} is not a function: ${clj_written(f)}")
+    _ => clj_notA("a function", f)
 }
 // A keyword looks itself up in its argument, and a map looks its argument up in itself.
 fn clj_lookup(name: string, f: any, args: List<any>, inArgument: bool) -> any = {

@@ -317,9 +317,9 @@ Operation arity, whole `Result` transport, managed handler answers and curried M
 
 Exceptions were a reasonable improvement over magic error codes and sentinel values. Panics still make sense when an invariant has failed and continuing would be unsafe. The mistake is using either mechanism for expected failures that callers can recover from.
 
-If an operation can recoverably fail, return `Result<T, E>` or declare a typed effect. Match both `Success` and `Error`. If the decision belongs higher in the application, install a handler and state whether it resumes the work or stops it. Reserve process termination for failures from which the process cannot safely recover.
+If an operation can recoverably fail, return `Result<T, E>` or declare an effect. Match both `Success` and `Error`. If the decision belongs higher in the application, install a handler and state whether it resumes the work or stops it. Reserve process termination for failures from which the process cannot safely recover.
 
-Automatic propagation is useful; hidden propagation is not. Handling policy higher in the application is useful; hiding a second route out of every function is not. Results and typed effects keep the useful parts without concealing the failure.
+Automatic propagation is useful; hidden propagation is not. Handling policy higher in the application is useful; hiding a second route out of every function is not. Results and algebraic effects keep the useful parts without concealing the failure.
 
 {% figure "/assets/images/blog/error-handling-stop-handler.png", "Osprey error-handling example showing a named handler stopping work explicitly instead of throwing an unchecked exception", "Named handlers provide early exit when needed while keeping every failure path visible to the compiler." %}
 

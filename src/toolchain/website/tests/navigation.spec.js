@@ -1,5 +1,5 @@
 // [WEBSITE-PROSE-NAVIGATION] Page tree and article outline.
-const { test, expect, expectRedirect, openDesktopSection } = require("./helpers");
+const { test, expect, expectLinks, expectHeadings, expectEmbeddedFilms, expectNoSidewaysScroll, expectMovedProducts, expectRedirect, openDesktopSection } = require("./helpers");
 
 const DOC_SECTIONS = ["Start", "Flavors", "Build applications", "Language", "Profiling", "Test and ship", "Proofs", "Reference"];
 
@@ -48,10 +48,11 @@ test.describe("documentation sub-page navigation", () => {
     const reference = await openDesktopSection(page, "/docs/contributing/", "Reference");
     await expect(reference.getByRole("link", { name: "Contributing", exact: true })).toHaveAttribute("aria-current", "page");
     await expect(page.locator("h1")).toHaveText("Contributing to Osprey");
-    await expect(page.locator(".prose h2")).toHaveText(["Start by building an app", "Every change comes with tests", "Syntax changes: discuss first", "License"]);
+    await expect(page.locator(".prose h2")).toHaveText(["Start by building an app", "One large pull request, not many small ones", "Every change comes with tests", "Syntax changes: discuss first", "License"]);
     const prose = page.locator(".prose");
     await expect(prose).toContainText("Every bug starts with a GitHub issue");
     await expect(prose).toContainText("NIMBLESITE PTY LTD");
+    await expect(prose).toContainText("bundle related work into one large, comprehensive pull request");
     await expect(prose.locator("a[href='/docs/installation/']")).toHaveCount(1);
     await expect(prose.locator("a[href='https://github.com/Nimblesite/osprey-native']")).toHaveCount(1);
     await expect(prose.locator("a[href='https://ospreynative.dev/docs/first-app/']")).toHaveCount(1);
@@ -81,44 +82,40 @@ test.describe("documentation sub-page navigation", () => {
     await expectRedirect(page.request, "/docs/packages-in-vscode/", "https://packages.ospreylang.dev/docs/");
   });
 
-  // Osprey Native, Vigil and Perception share one applications page; the split products' own
-  // websites and repositories carry their guides ([REPO-SPLIT]).
+  // The page answers a question and sends showcases to the examples page: no film or screenshot here.
+  test("the applications page says what runs, where, and what does not, and leads to the examples", async ({ page }) => {
+    await openDesktopSection(page, "/docs/apps/", "Build applications");
+    await expect(page.locator("h1")).toHaveText("What runs on Osprey?");
+    const sections = ["Desktop and mobile apps: Osprey Native", "Web servers", "AI and machine learning", "WebAssembly", "What does not run yet"];
+    expect(await expectHeadings(page, "h2", sections)).toEqual(sections);
+    for (const kind of ["Desktop apps", "Mobile apps", "Web servers", "Command-line tools", "AI models", "Browser programs"]) {
+      await expect(page.locator(".prose table tbody tr", { hasText: kind }), kind).toHaveCount(1);
+    }
+    for (const hash of await page.locator('.prose table a[href^="#"]').evaluateAll((links) => links.map((link) => link.getAttribute("href")))) {
+      await expect(page.locator(`h2${hash}`), hash).toHaveCount(1);
+    }
+    await expectLinks(page, ["https://packages.ospreylang.dev/", "/docs/c-abi/", "/status/"]);
+    await expect(page.locator(".prose video, .prose img")).toHaveCount(0);
+  });
+
+  // The applications page names each product and leads to the examples page, which plays its film; the
+  // split products' own websites and repositories carry their guides ([REPO-SPLIT]).
   test("the applications page shows every product with its film, website and source", async ({ page }) => {
     const nav = await openDesktopSection(page, "/docs/apps/", "Build applications");
     await expect(nav.getByRole("link", { name: "What runs on Osprey", exact: true })).toHaveAttribute("aria-current", "page");
-    await expect(page.locator("h1")).toHaveText("Build applications with Osprey");
-    const headings = await page.locator(".prose h2").allTextContents();
-    for (const heading of ["Desktop and mobile apps: Osprey Native", "Vigil: security investigation for Mac and iPhone", "Music: Perception", "Web servers", "AI and machine learning", "WebAssembly", "Packages", "Ship it"]) {
-      expect(headings, heading).toContain(heading);
-    }
-    for (const href of ["https://ospreynative.dev/", "https://github.com/Nimblesite/osprey-native", "https://perceptionsynth.studio/", "https://github.com/Nimblesite/perception", "/docs/package-manager/", "/wasm/", "/playground/", "/docs/tutorials/express-typescript/", "/docs/flavors/#local-llms", "/docs/profiling/", "/docs/hunt/", "/docs/documentation/"]) {
-      await expect(page.locator(`.prose a[href="${href}"]`).first(), href).toBeAttached();
-    }
-    const lead = page.locator(".prose > p").first();
-    await expect(lead).toContainText("Osprey Native");
-    await expect(lead.locator('a[href="https://ospreynative.dev/"]')).toHaveText("Osprey Native");
-    await expect(page.locator('.prose a[href="https://github.com/Nimblesite/vigil"]')).toHaveText("source");
-    const showcase = page.locator('.prose figure.video-embedded video source[src="/assets/videos/osprey-showcase.mp4"]');
-    await expect(showcase).toHaveCount(1);
-    expect((await page.request.get("/assets/videos/osprey-showcase.mp4")).status()).toBe(200);
-    for (const film of ["agent-native", "vigil", "prism-daw", "light-orchestra"]) {
-      const player = page.locator(`.prose figure.video-embedded[data-video="${film}"] video`);
-      await expect(player, film).toHaveCount(1);
-      const src = await player.locator("source").first().getAttribute("src");
-      expect((await page.request.get(src)).status(), src).toBe(200);
-    }
-    await expect(page.locator('script[type="application/ld+json"]:has-text("VideoObject")')).toHaveCount(0);
-    for (const [old, home] of [["/docs/osprey-native/", "https://ospreynative.dev/"], ["/docs/perception/", "https://perceptionsynth.studio/"],
-      ["/docs/osprey-native/agent/", "https://ospreynative.dev/docs/"], ["/docs/web-apps/", "https://ospreynative.dev/docs/host-web/"],
-      ["/docs/mobile-apps/", "https://ospreynative.dev/docs/hosts/"], ["/docs/mac-and-iphone-apps/", "https://ospreynative.dev/docs/host-swiftui/"],
-      ["/docs/tutorials/swift-interop/", "https://ospreynative.dev/docs/host-swiftui/"], ["/docs/audio-synthesis/", "https://perceptionsynth.studio/"]]) {
-      await expect(page.locator(`a[href="${old}"]`)).toHaveCount(0);
-      await expectRedirect(page.request, old, home);
-    }
-    for (const width of [390, 1440]) {
-      await page.setViewportSize({ width, height: 900 });
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `no sideways scroll at ${width}px`).toBe(true);
-    }
+    await expectLinks(page, ["https://ospreynative.dev/", "https://perceptionsynth.studio/", "/docs/package-manager/", "/playground/", "/docs/tutorials/express-typescript/", "/docs/python/#local-llms"]);
+    await expectMovedProducts(page);
+    await expectNoSidewaysScroll(page);
+    const examples = page.locator('.prose a.btn-primary[href="/docs/examples/"]');
+    await expect(examples).toHaveCount(1);
+    await expect(examples).toBeInViewport();
+    await examples.click();
+    await expect(page).toHaveURL(/\/docs\/examples\/$/);
+    await expectHeadings(page, "h2", ["Perception: a music studio", "Vigil: what is your Mac up to?", "Flosprey: Flutter™ apps without Flutter's engine", "shadcn components on a GPU canvas", "One app on web, Android and iPhone", "Osprey Agent: a native coding agent", "GPU scenes", "Programs to clone and run"]);
+    await expectLinks(page, ["https://ospreynative.dev/", "https://perceptionsynth.studio/", "https://github.com/Nimblesite/perception", "https://github.com/Nimblesite/vigil", "https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples"]);
+    await expectEmbeddedFilms(page, ["perception-bend-a-synth", "light-orchestra", "vigil", "wonderous", "agent-native"]);
+    await expectMovedProducts(page);
+    await expectNoSidewaysScroll(page);
   });
 
   for (const height of [600, 900]) {
@@ -237,6 +234,21 @@ test("long-form pages share an outline and only documentation pages include the 
   }
 });
 
+async function expectAtRest(page, id, height, name) {
+  // The heading settles in view, below the sticky header and (on mobile) the sticky menu bar.
+  const clear = await page.evaluate(() => Math.max(...[".site-header", ".toc-aside"].map((s) => {
+    const r = document.querySelector(s).getBoundingClientRect();
+    return ["sticky", "fixed"].includes(getComputedStyle(document.querySelector(s)).position) && r.bottom < 200 ? r.bottom : 0;
+  })));
+  await expect.poll(() => page.locator(`#${id}`).evaluate(async (h, [top, bottom]) => {
+    const before = h.getBoundingClientRect().top;
+    await new Promise((resolve) => { setTimeout(resolve, 100); });
+    const r = h.getBoundingClientRect();
+    // While the page still glides, the outline's links can move from under the pointer, and the next click misses.
+    return r.top === before && Math.round(r.top) >= top && r.bottom <= bottom;
+  }, [Math.floor(clear), height]), `${name} settles in view`).toBe(true);
+}
+
 for (const [width, height] of [[1440, 900], [390, 844]]) {
   test(`choosing a heading in the side panel selects it at ${width}px`, async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 1024 });
@@ -248,16 +260,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
       const link = page.locator(`.prose-outline .toc-link`, { hasText: name });
       await (width < 1024 ? link.tap() : link.click());
       await expect(page.locator(`.prose-outline .toc-link.active`), `${name} is selected`).toHaveText(name);
-      const id = (await link.getAttribute("href")).slice(1);
-      // The heading settles in view, below the sticky header and (on mobile) the sticky menu bar.
-      const clear = await page.evaluate(() => Math.max(...[".site-header", ".toc-aside"].map((s) => {
-        const r = document.querySelector(s).getBoundingClientRect();
-        return ["sticky", "fixed"].includes(getComputedStyle(document.querySelector(s)).position) && r.bottom < 200 ? r.bottom : 0;
-      })));
-      await expect.poll(() => page.locator(`#${id}`).evaluate((h, [top, bottom]) => {
-        const r = h.getBoundingClientRect();
-        return Math.round(r.top) >= top && r.bottom <= bottom;
-      }, [Math.floor(clear), height]), `${name} settles in view`).toBe(true);
+      await expectAtRest(page, (await link.getAttribute("href")).slice(1), height, name);
     }
     // Scrolling by hand after a choice hands selection back to the scroll position.
     await page.mouse.move(width / 2, height / 2);
@@ -268,22 +271,20 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
   });
 }
 
+// Vigil and Perception have their sections on the examples page, which the applications page leads to.
 test("the docs index sends each product to the applications page and each split site [REPO-SPLIT]", async ({ page }) => {
   await page.goto("/docs/");
-  const built = page.locator("article h2", { hasText: "Build applications" });
-  await expect(built).toHaveCount(1);
+  await expect(page.locator("article h2", { hasText: "Build applications" })).toHaveCount(1);
+  await expect(page.locator('article img[src*="/images/native/"]')).toHaveCount(0);
   const links = page.locator('xpath=//article//h2[normalize-space()="Build applications"]/following-sibling::ul[1]/li/strong/a');
   await expect(links.first()).toHaveText("Osprey Native");
-  for (const [name, path] of [["Osprey Native", "/docs/apps/#desktop-and-mobile-apps-osprey-native"], ["Vigil", "/docs/apps/#vigil-security-investigation-for-mac-and-iphone"], ["Perception", "/docs/apps/#music-perception"], ["Packages", "/docs/package-manager/"], ["WebAssembly", "/docs/apps/#webassembly"]]) {
+  for (const [name, path] of [["Osprey Native", "/docs/apps/#desktop-and-mobile-apps-osprey-native"], ["Vigil", "/docs/examples/#vigil-what-is-your-mac-up-to"], ["Perception", "/docs/examples/#perception-a-music-studio"], ["Packages", "/docs/package-manager/"], ["WebAssembly", "/docs/apps/#webassembly"]]) {
     await expect(links.filter({ hasText: name }), name).toHaveAttribute("href", path);
     const [route, hash] = path.split("#");
-    if (hash) {
-      await page.goto(route);
-      await expect(page.locator(`h2#${hash}`), path).toHaveCount(1);
-      await page.goto("/docs/");
-    }
+    await page.goto(route);
+    await expect(page.locator(hash ? `h2#${hash}` : "h1"), path).toHaveCount(1);
+    await page.goto("/docs/");
   }
-  await expect(page.locator('article img[src*="/images/native/"]')).toHaveCount(0);
   const footer = page.locator("footer");
   for (const [name, site] of [["Osprey Native", "https://ospreynative.dev/"], ["Osprey Packages", "https://packages.ospreylang.dev/"], ["Perception", "https://perceptionsynth.studio/"], ["Applications", "/docs/apps/"], ["Examples", "/docs/examples/"]]) {
     await expect(footer.getByRole("link", { name, exact: true })).toHaveAttribute("href", site);
@@ -302,7 +303,7 @@ const DOC_LINKS = require("../src/_data/navigation.json").docs.flatMap((section)
 const DOC_PAGES = DOC_LINKS.filter((url) => url.startsWith("/"));
 // Full-screen tools in the documentation menu use their own page layout; on a
 // phone they reach the documentation through the site menu's Docs link.
-const STANDALONE = ["/wasm/", "/playground/"];
+const STANDALONE = ["/playground/"];
 const SECTION_LINKS = ".docs-nav-section > .docs-nav-list > li > a";
 // WebKit runs one page of each layout (the first page of every section, and the wide benchmarks
 // layout); Chromium runs every page. Every menu page uses one of those two layouts.
@@ -455,7 +456,6 @@ test.describe("versioned stylesheets and scripts", () => {
       if (url.origin !== new URL(base).origin || !LOCAL.test(url.pathname + url.search) || seen.has(url.href)) continue;
       seen.add(url.href);
       const response = await request.get(url.href);
-      if (url.pathname === "/wasm/build/flutter-counter.json" && response.status() === 404) continue;
       expect(response.ok(), `${url.pathname} is served`).toBe(true);
       const body = await response.body();
       expect(url.search, `${url.pathname} carries a content version`).toBe(`?v=${sha(body)}`);

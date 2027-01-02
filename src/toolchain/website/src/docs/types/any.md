@@ -5,7 +5,7 @@ title: "any (Type)"
 description: "An erased value whose fields are accessed through structural pattern matching."
 ---
 
-An `any` annotation erases a value's static type. Match its structure before accessing fields; direct arithmetic, calls and field access are rejected. Primitive runtime type tests and unchecked casts are not supported.
+An `any` annotation erases a value's static type. Match its structure before accessing fields; direct arithmetic, calls and field access are rejected. An arm such as `n: int => …` tests for a type. Unchecked casts are not supported.
 
 ## Example
 

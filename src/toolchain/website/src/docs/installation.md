@@ -10,7 +10,7 @@ tags:
 - getting-started
 ---
 
-{% from "native-capture.njk" import capture %}
+{% from "native-capture.njk" import capture, clip %}
 
 # Installing Osprey
 
@@ -18,13 +18,32 @@ To run Osprey online with no install, open the [Playground](/playground/).
 
 ## Recommended: the VS Code extension
 
-Install the Osprey extension for VS Code:
+**[Install in VS Code](vscode:extension/nimblesite.osprey)** or see its [Marketplace listing](https://marketplace.visualstudio.com/items?itemName=nimblesite.osprey).
 
 ```sh
 code --install-extension nimblesite.osprey
 ```
 
-It is the quickest way to start. It bundles a version-matched Osprey compiler and C runtime for your platform, the language server, the package manager and a local package registry, so there is nothing else from Osprey to install. To compile and run native programs, you still need LLVM/clang (below). Install `osprey` with Homebrew or Scoop as well only if you also want it on your command line.
+Using Antigravity, Cursor, Windsurf or another VS Code-based editor? Get it from [Open VSX](https://open-vsx.org/extension/nimblesite/osprey).
+
+It includes the compiler, language server and package manager. To run native programs, add [LLVM/clang](#command-line).
+
+## Zed
+
+Osprey is not in Zed's extension marketplace yet, so you install it from source. You need the [`osprey` command](#command-line) on your `PATH` and Rust from [rustup](https://rustup.rs).
+
+```sh
+GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 https://github.com/Nimblesite/osprey
+cd osprey/src/toolchain/zed-extension
+make prepare
+rustup target add wasm32-wasip2
+```
+
+In Zed, open the command palette, run **zed: install dev extension** and choose that `zed-extension` folder.
+
+{{ clip("osprey-zed", "Zed installing the Osprey extension, showing a function's type on hover, marking a misspelled name as an error, then running the program in its terminal", "Install the extension, hover for a type, fix a mistake, run the program. Your first build takes longer than this one.", 1280, 720) }}
+
+Zed shows errors, types, completions and definitions for every flavor. Syntax highlighting covers the Default flavor only.
 
 ## Command line
 
@@ -98,7 +117,7 @@ brew install nimblesite/tap/osprey
 
 ## Windows
 
-Osprey uses `clang` to compile and link. The Windows release includes a C runtime that Clang built for MinGW-w64, so Osprey passes `--target=x86_64-w64-windows-gnu` on every `clang` call: a stock LLVM clang, which defaults to the MSVC target, then links the MinGW libraries, including winpthreads, with no wrapper script. Scoop installs `llvm` and `mingw` (POSIX/UCRT MinGW-w64 with winpthreads) as dependencies of `osprey`:
+**Windows requires `--memory=arc` for native builds.** Scoop installs Osprey, LLVM and the MinGW-w64 libraries together.
 
 ```powershell
 scoop bucket add nimblesite https://github.com/Nimblesite/scoop-bucket
@@ -126,11 +145,26 @@ clang --version
 
 ## Run an Osprey program
 
-Save a program in a file, then compile and run it with `--run`:
+Save the Default example as `hello.osp`. For ML, save it as `hello.ospml` and use that filename in the commands below.
+
+```osprey
+fn main() = print("Osprey is installed")
+```
+
+```osprey-ml
+main = print "Osprey is installed"
+```
+
+Run it on macOS or Linux.
 
 ```bash
-echo 'fn main() = print("Osprey is installed")' > hello.osp
 osprey hello.osp --run
+```
+
+On Windows, use PowerShell.
+
+```powershell
+osprey hello.osp --run --memory=arc
 ```
 
 You should see `Osprey is installed`. Next, [write your first app](/docs/my-first-app/).
@@ -159,9 +193,11 @@ Select a specific compiler with `OSPREY_CC`. On Windows, it must match the runti
 OSPREY_CC=/opt/homebrew/opt/llvm/bin/clang osprey app.osp --run
 ```
 
-## Choosing GC or ARC
+<span id="choosing-gc-or-arc"></span>
 
-Native builds default to a tracing garbage collector (GC): it skips reference-count updates and frees unreachable values later, with occasional pauses. `--memory=arc` frees each value as soon as its last owner drops it, with no pauses. Neither is faster for every program, so measure yours. **Windows needs ARC**, and so do programs whose fibers allocate on several threads. WebAssembly, mobile and Python-library targets always use ARC. See the [memory contract](/spec/0018-memorymanagement/#backend-selection-mem-backends).
+## Choosing a memory model
+
+Native macOS and Linux programs default to tracing GC. Windows and programs with fibers allocating on several threads need Perceus ARC. ARC is also the default on WebAssembly, mobile and Python library targets. [Compare all three memory models](/docs/memory/), including compile-time ownership, and check [target support](/spec/0018-memorymanagement/#backend-selection-mem-backends).
 
 ## Troubleshooting
 
@@ -177,7 +213,7 @@ Native builds default to a tracing garbage collector (GC): it skips reference-co
   `OSPREY_CC`.
 - **WebAssembly build can't find `wasm-ld`** — install `lld` (`brew install lld`
   on macOS, your distro's `lld` package on Linux). See the
-  [WebAssembly studio](/wasm/) to try Wasm in the browser.
+  [playground](/playground/) to try Wasm in the browser.
 
 ## Run Osprey online
 

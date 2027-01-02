@@ -41,8 +41,16 @@ runs:
         fi
     - name: Build on a miss
       shell: bash
+      env:
+        NAME: ${{ steps.name.outputs.name }}
       run: |
         host=src/osprey/examples/wasm/build/ferroui
         test -s "$host/ferroui_osprey_browser.wasm" || make ferroui-browser
         test -s "$host/ferroui-loader.js"
         test -s "$host/ferroui_osprey_browser.wasm"
+        # The website's _ferroui_library keeps the library this names, and would fetch any other again. The tag of an
+        # older release, which a deploy can check out, has no such target.
+        if grep -q '^_ferroui_library_name:' src/toolchain/website/Makefile; then
+          test "$NAME" = "$(make -s -C src/toolchain/website _ferroui_library_name)"
+        fi
+        echo "$NAME" > "$host.name"

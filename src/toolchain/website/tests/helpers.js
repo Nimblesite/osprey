@@ -7,7 +7,7 @@ const { test: baseTest, expect } = require("@playwright/test");
 
 // The built site. api-docs.spec.js generates its fixture inside it, under
 // DOCS_FIXTURE_PREFIX, so the docs can be served under a URL prefix.
-const SITE = path.resolve(__dirname, "../_site");
+const SITE = path.resolve(__dirname, "..", process.env.SITE_DIR || "_site");
 const DOCS_FIXTURE_PREFIX = "docs-contract-";
 
 // Every HTML page the site build produced. A docs fixture is test output that
@@ -35,7 +35,8 @@ const PAGES = [
   { name: "docs-testing", path: "/docs/testing/", kind: "prose" },
   { name: "docs-examples", path: "/docs/examples/", kind: "prose" },
   { name: "docs-apps", path: "/docs/apps/", kind: "prose" },
-  { name: "docs-python-interop", path: "/docs/python/interop/", kind: "prose" },
+  { name: "docs-python", path: "/docs/python/", kind: "prose" },
+  { name: "docs-clojure", path: "/docs/clojure/", kind: "prose" },
   { name: "docs-express-typescript", path: "/docs/tutorials/express-typescript/", kind: "prose" },
   { name: "docs-profiling", path: "/docs/profiling/", kind: "prose" },
   { name: "docs-my-first-app", path: "/docs/my-first-app/", kind: "prose" },
@@ -54,10 +55,7 @@ const PAGES = [
   { name: "status", path: "/status/", kind: "prose" },
   { name: "benchmarks", path: "/benchmarks/", kind: "prose" },
   { name: "docs-releases", path: "/docs/releases/", kind: "prose" },
-  // Full-screen studio: the 3-tab demo fills the viewport, so the footer is
-  // intentionally hidden and the page never scrolls (kind stays "wasm" so the
-  // interaction + overflow tests still target it).
-  { name: "wasm", path: "/wasm/", kind: "wasm", fullscreen: true },
+  // The playground fills the viewport, so the footer is hidden and the page never scrolls.
   { name: "playground", path: "/playground/", kind: "wasm", fullscreen: true },
 ];
 
@@ -194,12 +192,12 @@ async function exampleResult(source, file) {
   }
 }
 
-// Follow the hero's "Install Osprey" action to the install section of the homepage.
+// Follow the hero's "Install Osprey" action to the installation guide.
 async function openInstallation(page) {
   const action = page.locator(".hero-actions").getByRole("link", { name: "Install Osprey", exact: true });
   await action.click();
-  await expect(page).toHaveURL(/\/#install$/);
-  await expect(page.locator("#install .section-title")).toBeInViewport();
+  await expect(page).toHaveURL(/\/docs\/installation\/$/);
+  await expect(page.getByRole("heading", { level: 1 }).first()).toBeInViewport();
 }
 
 // A moved page serves only a redirect to `to` ([WEBSITE-REDIRECTS]); returns its HTML.
@@ -219,4 +217,53 @@ async function openDesktopSection(page, url, sectionName) {
   return page.locator(".docs-nav-desktop .docs-nav-section", { hasText: sectionName });
 }
 
-module.exports = { test, expect, BLOCKED_EXTERNAL_HOSTS, SITE, expectRedirect, DOCS_FIXTURE_PREFIX, builtPages, PAGES, VIEWPORTS, collectProblems, waitForSiteRequests, paintedColours, deadlineScale, scaledTimeout, runOsprey, expectVideoPlays, executeExample, exampleResult, openInstallation, openDesktopSection };
+// The playground's Monaco editor: its source, and a change made as the reader's own edit.
+const editorValue = (page) => page.evaluate(() => window.monaco?.editor.getEditors()[0]?.getValue());
+const expectSource = (page, expected) => {
+  const source = expect.poll(() => editorValue(page), { timeout: scaledTimeout(10_000) });
+  return expected instanceof RegExp ? source.toMatch(expected) : source.toBe(expected);
+};
+async function typeSource(page, source) {
+  const code = page.getByRole("tab", { name: "Code", exact: true });
+  if (await code.isVisible()) await code.click();
+  await page.locator("#editor .monaco-editor").first().waitFor();
+  await page.evaluate((text) => window.monaco.editor.getEditors()[0].setValue(text), source);
+}
+
+const expectLinks = async (page, hrefs) => {
+  for (const href of hrefs) await expect(page.locator(`.prose a[href="${href}"]`).first(), href).toBeAttached();
+};
+const expectHeadings = async (page, level, names) => {
+  const shown = (await page.locator(`.prose ${level}`).allTextContents()).map((heading) => heading.replace(/\s*#$/, "").trim());
+  for (const name of names) expect(shown, name).toContain(name);
+  return shown;
+};
+/** Each film plays once on the page, embedded, from a file the site serves. */
+async function expectEmbeddedFilms(page, films) {
+  for (const film of films) {
+    const player = page.locator(`.prose figure.video-embedded[data-video="${film}"] video`);
+    await expect(player, film).toHaveCount(1);
+    const src = await player.locator("source").first().getAttribute("src");
+    expect((await page.request.get(src)).status(), src).toBe(200);
+  }
+}
+async function expectNoSidewaysScroll(page) {
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `no sideways scroll at ${width}px`).toBe(true);
+  }
+}
+
+/** The split products' old pages redirect to their own websites, and no link here still uses them. */
+async function expectMovedProducts(page) {
+  await expect(page.locator('script[type="application/ld+json"]:has-text("VideoObject")')).toHaveCount(0);
+  for (const [old, home] of [["/docs/osprey-native/", "https://ospreynative.dev/"], ["/docs/perception/", "https://perceptionsynth.studio/"],
+    ["/docs/osprey-native/agent/", "https://ospreynative.dev/docs/"], ["/docs/web-apps/", "https://ospreynative.dev/docs/host-web/"],
+    ["/docs/mobile-apps/", "https://ospreynative.dev/docs/hosts/"], ["/docs/mac-and-iphone-apps/", "https://ospreynative.dev/docs/host-swiftui/"],
+    ["/docs/tutorials/swift-interop/", "https://ospreynative.dev/docs/host-swiftui/"], ["/docs/audio-synthesis/", "https://perceptionsynth.studio/"]]) {
+    await expect(page.locator(`a[href="${old}"]`)).toHaveCount(0);
+    await expectRedirect(page.request, old, home);
+  }
+}
+
+module.exports = { expectMovedProducts, expectLinks, expectHeadings, expectEmbeddedFilms, expectNoSidewaysScroll, editorValue, expectSource, typeSource, test, expect, BLOCKED_EXTERNAL_HOSTS, SITE, expectRedirect, DOCS_FIXTURE_PREFIX, builtPages, PAGES, VIEWPORTS, collectProblems, waitForSiteRequests, paintedColours, deadlineScale, scaledTimeout, runOsprey, expectVideoPlays, executeExample, exampleResult, openInstallation, openDesktopSection };

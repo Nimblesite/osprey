@@ -197,7 +197,7 @@ impl Library {
 }
 
 /// Library functions no program names, which macros put in its place.
-const INTERNAL: [&str; 2] = ["osprey/no-match", "osprey/fail-with"];
+const INTERNAL: [&str; 2] = ["osprey/no-match", "osprey/fail-assert"];
 
 /// A bundled `defn`'s name and the argument counts it takes.
 fn signature(form: &Form) -> Option<(String, Arities)> {

@@ -1,10 +1,12 @@
 // Worker RPC and FerroUI / osprey_web browser host lifecycle [WASM-BROWSER-COMPILER].
+import { mountDatabase } from "/js/playground-database.js";
 import { createSceneHost } from "/js/wasm-scene-host.mjs";
 
 const COMPILER_WORKER_URL = "/js/wasm-compiler-worker.mjs";
 const COMPILER_CORE_URL = "/js/wasm-compiler-core.mjs";
 const APP_WORKER_URL = "/js/wasm-app-worker.mjs";
 const FERROUI_HOST_URL = "/wasm/ferroui-host.mjs";
+const FERROUI_LIBRARY_URL = "/wasm/build/ferroui/ferroui_osprey_browser.wasm";
 const FERROUI_ABI_URL = "/wasm/build/ferroui-abi.json";
 const COMPILER_TIMEOUT_MS = 30_000;
 // Multi-file bundles (e.g. 30-file Flosprey Counter) need a larger finite budget on slow CI runners.
@@ -29,6 +31,37 @@ function sendRpc(worker, pending, id, payload, transfer, timeoutMs, onTimeout) {
   pending.set(id, { resolve, reject, timer });
   worker.postMessage({ id, ...payload }, transfer);
   return promise;
+}
+
+// A page of its own for each run of a FerroUI app: two copies of FerroUI cannot share one, and closing it frees the app.
+const APP_PAGE = `<!doctype html><html lang="en"><meta charset="utf-8"><title>App</title>
+<style>html, body, #app { margin: 0; width: 100%; height: 100%; overflow: hidden; }</style>
+<div id="app"></div><script>window.host = import("${FERROUI_HOST_URL}");</script>`;
+
+/** A new, loaded app page that fills `hostElement`. */
+async function openFrame(hostElement) {
+  const frame = Object.assign(document.createElement("iframe"), { title: "App", srcdoc: APP_PAGE });
+  const loaded = new Promise((resolve) => frame.addEventListener("load", resolve, { once: true }));
+  hostElement.replaceChildren(frame);
+  await loaded;
+  return frame;
+}
+
+async function startInFrame(frame, wasm, write) {
+  const host = await frame.contentWindow.host;
+  const abi = await fetch(FERROUI_ABI_URL);
+  if (!abi.ok) throw new Error(`Could not fetch ${FERROUI_ABI_URL}: HTTP ${abi.status}`);
+  return host.mountFerroUi(wasm, { hostId: "app", write, abi: await abi.json() });
+}
+
+/** Loads the rows a program printed into SQLite, unless `close` is called first. */
+function databaseRun(output, hostElement) {
+  const run = new AbortController();
+  const close = () => {
+    run.abort();
+    hostElement.replaceChildren();
+  };
+  return { close, shown: mountDatabase(hostElement, output, run.signal) };
 }
 
 export function createCompilerRuntime() {
@@ -123,11 +156,6 @@ export function createCompilerRuntime() {
     rejectAll(appPending, reason);
   }
 
-  function trackCleanup(handle) {
-    if (typeof handle === "function") ferroCleanup = handle;
-    else if (handle && typeof handle.dispose === "function") ferroCleanup = () => handle.dispose();
-  }
-
   function callGuest(payload, transfer = [], timeoutMs = APP_EVENT_TIMEOUT_MS) {
     if (!appWorker) return Promise.reject(new Error("No guest app worker is running."));
     return sendRpc(
@@ -141,17 +169,12 @@ export function createCompilerRuntime() {
     );
   }
 
-  async function loadHost() {
-    if (window.__ospreyFerroUiHost) return window.__ospreyFerroUiHost;
-    return import(FERROUI_HOST_URL);
-  }
-
   async function runWebApp(result, { hostElement, onStdout, onSceneFrame }) {
     stopGuest("Restarting guest app.");
     hostElement.replaceChildren();
     const dispatch = (message) => callGuest({ type: "dispatch", message });
     const scene = createSceneHost({ hostElement, dispatch, onFrame: onSceneFrame });
-    trackCleanup(scene);
+    ferroCleanup = () => scene.dispose();
 
     const messages = [];
     let frameCount = 0;
@@ -194,23 +217,31 @@ export function createCompilerRuntime() {
     };
   }
 
-  async function mountFerroUi(result, { hostId, hostElement, onStdout }) {
+  /** Mounts the app in a new page, and answers whether it drew anything; a FerroUI library that arrived incomplete is downloaded once more. */
+  async function mountFerroUi(result, target) {
     stopGuest("Switching to FerroUI C ABI host.");
-    hostElement.replaceChildren();
-    const host = await loadHost();
-    const mount = host && (host.mountFerroUi ?? host.default);
-    if (typeof mount !== "function") {
-      throw new Error("FerroUI host module does not export mountFerroUi(wasm, options).");
+    try {
+      return await mountInFrame(result, target);
+    } catch (error) {
+      if (error.name !== "FerroUiNotLoaded") throw error;
+      await (await fetch(FERROUI_LIBRARY_URL, { cache: "reload" })).arrayBuffer();
+      stopGuest("Loading FerroUI again.");
+      return mountInFrame(result, target);
     }
-    const abi = window.__ospreyFerroUiHost
-      ? undefined
-      : await fetch(FERROUI_ABI_URL).then((res) => {
-          if (!res.ok) throw new Error(`Could not fetch ${FERROUI_ABI_URL}: HTTP ${res.status}`);
-          return res.json();
-        });
-    const handle = await mount(result.wasm, { hostId, write: onStdout, abi });
-    trackCleanup(handle);
   }
 
-  return { callCompiler, stopGuest, runWebApp, mountFerroUi };
+  function showDatabase(output, hostElement) {
+    stopGuest("Opening a database.");
+    const { close, shown } = databaseRun(output, hostElement);
+    ferroCleanup = close;
+    return shown;
+  }
+
+  async function mountInFrame(result, { hostElement, onStdout }) {
+    const frame = await openFrame(hostElement);
+    ferroCleanup = () => frame.remove();
+    return startInFrame(frame, result.wasm, onStdout);
+  }
+
+  return { callCompiler, stopGuest, runWebApp, mountFerroUi, showDatabase };
 }

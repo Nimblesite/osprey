@@ -116,4 +116,4 @@ brew install nimblesite/tap/osprey
 
 …and the [playground](/playground/) supports the new builtins too. Build something stateful — a route table, an event log, an undo stack — and see how the persistent semantics change the shape of the code.
 
-{% figure "/assets/images/blog/wasm-data-studio-live.png", "Osprey Data Studio running compiled WebAssembly in the browser alongside SQLite, showing seeded order records and verified revenue totals.", "Persistent collections and data queries compiled to WebAssembly in the live Osprey Data Studio (/wasm/)." %}
+{% figure "/assets/images/blog/wasm-data-studio-live.png", "Osprey Data Studio running compiled WebAssembly in the browser alongside SQLite, showing seeded order records and verified revenue totals.", "Persistent collections and data queries compiled to WebAssembly in Osprey Data Studio, now the SQLite database example in the playground." %}

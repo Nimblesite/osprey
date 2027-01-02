@@ -35,7 +35,8 @@
     "**/osprey-types/src/prelude/errors.osp",
     "**/osprey-types/src/prelude/arith_fault.osp",
     "**/src/toolchain/benchmarks/proof/error-model/probes/**",
-    "**/vscode-extension/test/fixtures/tally/**"
+    "**/vscode-extension/test/fixtures/tally/**",
+    "**/src/osprey/examples/wasm/orrery/**"
   ],
   "claudeCode.initialPermissionMode": "bypassPermissions",
   "claudeCode.allowDangerouslySkipPermissions": true

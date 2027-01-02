@@ -2,76 +2,62 @@
   <img src="https://www.ospreylang.dev/assets/images/logo.png" alt="Osprey logo" width="96" />
 </p>
 
-# Osprey for VS Code
+# Osprey
 
-Osprey is a functional language for apps, backends, ML and mathematics. **Safe, elegant, fast.** Nothing panics, types are inferred, and it compiles through LLVM to native code.
+**A safe, elegant and fast programming language for apps, servers and GPU code.** It already runs a full DAW, phone apps, web servers and GPT-2. One install brings the compiler, debugger, profiler, tests and packages.
 
 <p align="center">
-  <img src="https://media.githubusercontent.com/media/Nimblesite/osprey/main/src/toolchain/vscode-extension/media/showcase.gif" alt="Apps written in Osprey: Prism Synth, the Casting Chromecast player and the Proof Workbench on macOS, then the signal-flow editor, Osprey Storage and Casting on Windows" width="960" />
+  <a href="https://perceptionsynth.studio/"><img src="https://media.githubusercontent.com/media/Nimblesite/osprey/main/docs/assets/perception.gif" alt="Perception playing a 17-track song while a synth's knob is turned and a filter is cabled into its patch" width="820" /></a>
+  <br><b><a href="https://perceptionsynth.studio/">Perception</a></b>: a full DAW
 </p>
 
-Every app above is Osprey, running natively on macOS and Windows. [Try it in your browser](https://www.ospreylang.dev/playground/).
+<p align="center">
+  <a href="https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples"><img src="https://media.githubusercontent.com/media/Nimblesite/osprey/main/docs/assets/talon-bank.gif" alt="Talon Bank moving money on the web, Android and iPhone, and Issue Inbox on Android and iPhone" width="820" /></a>
+  <br><b><a href="https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples">Talon Bank and Issue Inbox</a></b>: web, Android and iPhone, with <a href="https://ospreynative.dev/">Osprey Native</a>
+</p>
 
-## The language
+## Typed effects: code asks, handlers decide
 
-- **Safe.** Failures are `Result` values you must handle. Matches must cover every case. Integer overflow follows a policy you choose.
-- **Elegant.** Types are inferred. Effects replace plumbing. Concurrent code needs no `async`.
-- **Fast.** Native binaries, no VM, no JIT warm-up. Effect handlers are picked at compile time.
-
-Declare what your code needs with `effect`. Supply it with `handle`. The app gets the real disk; the test gets a full one:
+`signUp` asks for a database. Production uses the real store, and the test uses a mock:
 
 ```osprey
-effect Files { write: fn(string, string) -> Result<int, string> }
+effect Database { addUser: fn(string) -> Result<int, string> }
 
-fn install(name) = match perform Files.write("osprey.lock", "${name} = 2") {
-    Success _ => "installed"
-    Error { message: error } => "rolled back: ${error}"
+fn signUp(email) = match perform Database.addUser(email) {
+    Success _ => "welcome"
+    Error { message: message } => "try again later: ${message}"
 }
 
-let shipped = {
-    handle Files { write path text => writeFile(path, text) }
-    install("serde")
+let app = {
+    handle Database { addUser email => writeFile("users.txt", email) }
+    signUp("ada@example.com")
 }
-print(shipped)
+print(app)
 
-test("a full disk rolls back", fn() => {
-    handle Files { write _ _ => Error { message: "disk full" } }
-    expect(install("serde"), "rolled back: disk full")
+test("an offline database is reported", fn() => {
+    handle Database { addUser _ => Error { message: "offline" } }
+    expect(signUp("ada@example.com"), "try again later: offline")
 })
 ```
 
-No type annotations. Drop the `Error` case or the handler and it won't compile. Write it with braces, ML indentation or the Python flavor; the [GPT-2 port](https://github.com/Nimblesite/osprey-ai/tree/main/src/osprey/examples/llms/gpt2) is Python flavor, on CPU or GPU.
+Forget a handler and it won't compile. Prefer another syntax? Write Osprey as [ML, Python, TypeScript or Dart](https://www.ospreylang.dev/docs/flavors/).
 
-> Osprey is actively evolving. Try it on your projects and assess the risks before relying on it in production.
-
-## Debug
-
-Press `F5`. Breakpoints, stepping, the call stack and variables, on your Osprey source, through LLDB-DAP. Debug a single test from the Testing view and it stops inside that case. Fiber and effect-handler views are still to come.
-
-## Profile
+## In the extension
 
 <p align="center">
-  <img src="https://media.githubusercontent.com/media/Nimblesite/osprey/main/src/toolchain/vscode-extension/media/profiler.gif" alt="Run and Profile CPU on busy.osp: the live sample count runs in the status bar, the Osprey Profiler opens with samples, duration and a flame graph, and the source shows each function's share of the samples" width="960" />
+  <img src="https://media.githubusercontent.com/media/Nimblesite/osprey/main/src/toolchain/vscode-extension/media/profiler.gif" alt="Profiling busy.osp: a flame graph opens and the source shows each function's share of the samples" width="820" />
 </p>
 
-**Run & Profile CPU** on the open file, or attach to a program that's already running. You get a flame graph, and every hot function shows its share of the time right in the source. [Watch the tutorial](https://www.ospreylang.dev/docs/profiling/). Memory profiling and Windows sampling are still to come.
+- **Profile** CPU time, with the heat shown on your source.
+- **Debug** with `F5`: breakpoints, stepping and variables.
+- **Test** from the Testing view, with coverage.
+- **[Hunt](https://www.ospreylang.dev/docs/hunt/)** for inputs that break your program.
+- **[Packages](https://packages.ospreylang.dev/)** from the Command Palette, served by `https://packages-api.ospreylang.dev`.
 
-## Also in the box
+## Get started
 
-- **Language server:** errors across the whole repo, hover, go to definition, references, completion and formatting, from the compiler itself.
-- **Tests:** run, cover, profile or debug any case from the Testing view. Skipped tests get flagged, never hidden.
-- **Modules view:** every project in the workspace, named by its package (or its folder) with its summary beside it and its manifest on hover. Expand one for its namespaces, modules and members from the compiler, its source files and its dependencies with what verification found. The title bar sorts (alphabetical, source order, kind) and filters by name.
-- **Hunt for bugs:** KLEE searches for inputs that break your program and marks them in the source. [Details](https://www.ospreylang.dev/docs/hunt/).
-- **Osprey Midnight theme:** the editor, the Settings editor and your code in the colours of [ospreylang.dev](https://www.ospreylang.dev/). Pick it under **Preferences: Color Theme**.
-- **Packages:** add and remove packages from the Command Palette. By default they come from the official registry, `https://packages-api.ospreylang.dev`; `osprey.packages.registry` picks another. [Osprey Packages](https://packages.ospreylang.dev/).
+The compiler is included. Add LLVM: `brew install llvm` on a Mac, `scoop install llvm mingw` on Windows, or your Linux distribution's `clang`. Debugging also needs `lldb-dap`.
 
-## Requirements
+[Build your first app](https://www.ospreylang.dev/docs/my-first-app/) · [Try it online](https://www.ospreylang.dev/playground/) · [Docs](https://www.ospreylang.dev/docs/) · [Source and issues](https://github.com/Nimblesite/osprey)
 
-The compiler ships inside the extension. To build and run programs, install LLVM (`brew install llvm`, or `scoop install llvm mingw` on Windows); to debug, add `lldb-dap`. For `osprey` on your command line:
-
-```bash
-brew install nimblesite/tap/osprey                                                                # macOS / Linux
-scoop bucket add nimblesite https://github.com/Nimblesite/scoop-bucket && scoop install osprey    # Windows
-```
-
-[Website and docs](https://www.ospreylang.dev) · [Source and issues](https://github.com/Nimblesite/osprey) · [License](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/vscode-extension/LICENSE)
+Osprey is actively evolving: assess the risks before you rely on it in production.

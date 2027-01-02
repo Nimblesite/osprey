@@ -54,7 +54,9 @@ test('nothing is installed after the container starts', () => {
 test('the shared stage is published cleanly and excludes the VS Code test build', () => {
   const [sharedStage, localStage] = image.split(/^FROM shared$/m)
   assert.ok(sharedStage && localStage, 'Dockerfile splits into shared and local stages')
-  assert.match(sharedStage, /^FROM ubuntu:\S+ AS shared$/m)
+  assert.match(sharedStage, /^FROM ubuntu:\S+ AS base$/m)
+  assert.match(sharedStage, /^FROM base AS headless$/m)
+  assert.match(sharedStage, /^FROM base AS shared$/m)
   assert.doesNotMatch(sharedStage, /@vscode\/test-electron/, 'VS Code test build stays out of the published shared stage')
   assert.match(localStage, /@vscode\/test-electron/)
 

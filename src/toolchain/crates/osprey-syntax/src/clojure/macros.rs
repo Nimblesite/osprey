@@ -392,12 +392,11 @@ fn doto(args: &[Form], names: &mut Names, pos: Position) -> Expansion {
 
 /// The message ends with the test as it is written, as Clojure's does.
 fn assert(args: &[Form], _: &mut Names, pos: Position) -> Expansion {
-    let literal = |words: &str| Form::new(Shape::Text(words.into()), pos);
     let (test, message) = match args {
-        [test] => (test, vec![literal("Assert failed: ")]),
+        [test] => (test, Vec::new()),
         [test, message] => (
             test,
-            vec![literal("Assert failed: "), message.clone(), literal("\n")],
+            vec![message.clone(), Form::new(Shape::Text("\n".into()), pos)],
         ),
         _ => return Err(usage("(assert test message)")),
     };
@@ -405,7 +404,7 @@ fn assert(args: &[Form], _: &mut Names, pos: Position) -> Expansion {
     let written = Form::call("clojure.core/pr-str", vec![quoted], pos);
     let message = message.into_iter().chain([written]).collect();
     let message = Form::call("clojure.core/str", message, pos);
-    let fails = Form::call("osprey/fail-with", vec![message], pos);
+    let fails = Form::call("osprey/fail-assert", vec![message], pos);
     Ok(branch(test.clone(), nil(pos), fails, pos))
 }
 

@@ -121,7 +121,7 @@ extern ::= "extern" "fn" identifier "(" externParameters? ")" ("->" type)? ("!" 
 ```
 
 ```osprey
-extern fn sqlite3_open(filename: string, ppDb: Ptr) -> int
+extern fn sqlite3_open(filename: string, ppDb: Ptr) -> int32 ![]
 extern fn sqrtf(x: float32) -> float32 ![]
 ```
 

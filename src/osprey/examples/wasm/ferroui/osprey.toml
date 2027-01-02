@@ -2,9 +2,9 @@
 # browser) and run by ../ferroui-host.mjs against FerroUI's browser library (make ferroui-browser).
 [project]
 name = "ferroui-counter"
-source_roots = ["main.ospml", "../../../packages/ferroui/src"]
+source_roots = ["host.ospml", "main.ospml", "../../../packages/ferroui/src"]
 default_namespace = "counter"
-entry = "main.ospml"
+entry = "host.ospml"
 
 [modules]
 allow_wildcard_imports = false

@@ -31,6 +31,8 @@ source files together as JSON `[manifest, [[relativePath, sourceText], …]]`. T
 compiler resolves Dart libraries and Osprey ML modules in the same compilation. Interactive apps export the browser dispatcher
 and may read virtual files supplied by their browser host.
 
+The playground has the same examples in ML, Dart, Default and Python syntax, with the same results. Clojure has the SQLite database and the language tour too, and examples of its own, for its programs have no projects, effects or C calls ([FLAVOR-CLOJURE-BOUNDARY]). The address `/playground/#example/sqlite` opens the database example. It opens on Orrery ([FERROUI-WASM-NATIVE]) and compiles and runs it by itself, unless the reader does something first; the program of a shared link waits for Run. A compiler or FerroUI library whose download was cut short is fetched once more. Each app's main file is written in every syntax; the files it shares are ML. `tests/same-apps.spec.js` holds the four lists equal and runs every example.
+
 `make -C src/toolchain/website wasm-browser-compiler` rebuilds the compiler and runtime and checks both
 flavors using the same browser host as the worker.
 `make -C src/toolchain/website wasm-flosprey-counter` exercises the Dart Counter app
@@ -172,8 +174,16 @@ A program that uses [`@osprey/ferroui`](../../../src/osprey/packages/ferroui/NOT
 - **What it refuses.** The host never lets FerroUI read or write the program's memory. A call is refused by name when it passes any other non-null pointer (an out-parameter or a structure), keeps a borrowed buffer, or returns a pointer into FerroUI's memory.
 - **Startup.** FerroUI's `ferro_app_run` owns no loop in a page, so the host stands in for it. It starts hosted mode and creates a browser view in the element `hostId` (`FERRO_VIEW_BROWSER`). Then it calls the program's start callback, and the frames the program commits to root 0 go into that view.
 - **Windows.** A page has no windows. Frames the program commits to root 0 go into the view, and a frame's top-level `Window` is unwrapped: its children become the view's content. The window's own attributes and events are dropped.
-- **Events.** A C callback must terminate ([ERR-DEADLINE]), so the program's FerroUI dispatcher only records the tag. After the callbacks of one turn return, the host calls the program's `osprey_web_dispatch` ([WASM-WEB-ABI]) once. The dispatcher answers the recorded tags and draws the next frame. [`examples/wasm/ferroui`](../../../src/osprey/examples/wasm/ferroui/main.ospml) is a counter written this way.
+- **Events.** A C callback must terminate ([ERR-DEADLINE]), so the program's FerroUI dispatcher only records the tag. After the callbacks of one turn return, the host calls the program's `osprey_web_dispatch` ([WASM-WEB-ABI]) once. The dispatcher answers the recorded tags and draws the next frame. [`examples/wasm/ferroui`](../../../src/osprey/examples/wasm/ferroui/host.ospml) runs a counter this way, its view written in every syntax.
+- **One page per run.** Two copies of FerroUI cannot share a page, so the playground mounts each run in a frame of its own and removes it before the next.
+- **The library.** `_ferroui_library` in the website's Makefile supplies the library that matches the checkout: the one in place, else the artifact of a deploy from `main` with the same inputs, else a build. The website's tests need it and fail without it.
 - **FerroUI's page scripts** reach FerroUI's module (its GL object and its memory) through `FerroExports.attach`, which the host calls before anything runs. FerroUI's function table is not a module export, so the library publishes it as `osprey_ferroui_table`.
+
+## Osprey Native in a page [FERROUI-WASM-NATIVE]
+
+The playground opens on [Orrery](../../../src/osprey/examples/wasm/orrery/main.ospml), an [Osprey Native](https://github.com/Nimblesite/osprey-native) application, from the release pinned in `scripts/ci/fetch-flosprey.sh`. Its host, [`host.ospml`](../../../src/osprey/examples/wasm/orrery/host.ospml), writes each view as one FerroUI frame through `@osprey/ferroui-native`, and a timer delivers the display frames.
+
+[FERROUI-WASM-SCENE] `@osprey/ferroui-native` draws no scenes yet, so [`painter.ospml`](../../../src/osprey/examples/wasm/orrery/painter.ospml) registers a FerroUI control that paints them: rectangles, discs, strips and text, from the back layer to the front. Sprites and free paths are not painted yet.
 
 ## Target Capability Checking [WASM-TARGET-CAPABILITIES]
 
@@ -208,9 +218,7 @@ ordinary wasm linear memory.
 
 - `cargo test --manifest-path src/toolchain/Cargo.toml -p osprey-cli wasm::tests`
 - `make -C src/toolchain/website wasm`
-- `wasm-validate src/osprey/examples/wasm/build/hello.wasm`
-- `node scripts/wasm/wasm-smoke.mjs src/osprey/examples/wasm/build/hello.wasm src/osprey/examples/wasm/hello.expectedoutput`
-- `node scripts/wasm/wasm-browser-smoke.mjs src/osprey/examples/wasm/build/hello.wasm src/osprey/examples/wasm/hello.expectedoutput`
+- It compiles the playground's samples, `hello` and `studio`, in every syntax. Each passes `wasm-validate`, and prints its `.expectedoutput` under `scripts/wasm/wasm-smoke.mjs` and `scripts/wasm/wasm-browser-smoke.mjs`.
 - `make _test_wasm_goldens` runs the pointer-ownership regression, then the 213-golden ARC corpus with zero live allocations.
 
 The CI `wasm` job runs the validate, Node-WASI, browser-shim, and golden-harness

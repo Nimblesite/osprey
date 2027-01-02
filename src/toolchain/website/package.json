@@ -14,7 +14,7 @@
     "generate-docs": "bash scripts/generate-docs.sh && npm run add-ml-twins",
     "add-ml-twins": "python3 scripts/add-ml-twins.py",
     "build:wasm": "cd ../../.. && make -C src/toolchain/website wasm-site",
-    "clean": "rm -rf _site",
+    "clean": "rm -rf \"${SITE_DIR:-_site}\"",
     "pretest": "make -C ../../.. _runtime && make wasm-site && npm run build",
     "test": "playwright test",
     "test:e2e": "npm test --",
@@ -35,6 +35,7 @@
     "luxon": "^3.7.2",
     "markdown-it": "^15.1.0",
     "mermaid": "^12.4.1",
+    "monaco-editor": "0.52.2",
     "prismjs": "^1.30.0",
     "sql.js": "^1.17.0",
     "typediagram-core": "^0.14.0"

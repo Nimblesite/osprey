@@ -11,7 +11,7 @@ tags: [flavors, typescript, express, http, video, tutorials]
 {% from "native-capture.njk" import capture %}
 {% videoPlayer video %}
 
-[`@osprey/express`](https://github.com/Nimblesite/osprey/tree/main/src/osprey/packages/express) is Express 5 ported to Osprey's [TypeScript flavor](/docs/flavors/#typescript-flavor). Express applications compile to a native binary; Node.js never runs. The film serves the Express README example, requests it, runs Express's own web-service example and changes a reply.
+[`@osprey/express`](https://github.com/Nimblesite/osprey/tree/main/src/osprey/packages/express) is Express 5 ported to Osprey's [TypeScript flavor](/docs/typescript/). Express applications compile to a native binary; Node.js never runs. The film serves the Express README example, requests it, runs Express's own web-service example and changes a reply.
 
 ## Serve the Express README example
 

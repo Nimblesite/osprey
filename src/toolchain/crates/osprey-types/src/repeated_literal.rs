@@ -78,6 +78,8 @@ struct Literals {
     /// so the remedy suggests a zero-argument function instead.
     escaping: HashSet<String>,
     at: Option<Position>,
+    /// Texts a flavor's lowering wrote, which the walk meets after their call.
+    unwritten: HashSet<*const Expr>,
 }
 
 impl AstVisitor for Literals {
@@ -91,6 +93,10 @@ impl AstVisitor for Literals {
     }
 
     fn expression(&mut self, expression: &Expr) {
+        self.leave_out_compiler_words(expression);
+        if self.unwritten.contains(&std::ptr::from_ref(expression)) {
+            return;
+        }
         let at = match expression {
             Expr::List(_, Some(position)) => Some(*position),
             _ => self.at,
@@ -105,6 +111,22 @@ impl AstVisitor for Literals {
 }
 
 impl Literals {
+    /// Only what stands in the file counts, and a flavor hands its runtime names of its own.
+    fn leave_out_compiler_words(&mut self, expression: &Expr) {
+        if let Expr::Call {
+            function,
+            arguments,
+            ..
+        } = expression
+            && matches!(&**function, Expr::Identifier(name) if osprey_syntax::takes_compiler_words(name))
+        {
+            let texts = arguments
+                .iter()
+                .filter(|argument| matches!(argument, Expr::Str(_)));
+            self.unwritten.extend(texts.map(std::ptr::from_ref));
+        }
+    }
+
     fn record(&mut self, spelled: String, at: Option<Position>) {
         let order = self.seen.len();
         let seen = self.seen.entry(spelled.clone()).or_insert(Seen {

@@ -39,7 +39,8 @@ test('WASM tests use only their toolchain and retain every acceptance step', () 
   const wasm = job('test-wasm', ciFile)
   assert.doesNotMatch(wasm, /setup-osprey-compiler|libc6-dbg|lldb/)
   for (const step of [/install-tools\.sh compiler wasm\n/, /timeout-minutes: 6/, /name: osprey-build/,
-    /make _runtime_wasm/, /wasm-validate .*hello\.wasm/, /for flavor in osp ospml/, /wasm-browser-smoke\.mjs/,
+    /make _runtime_wasm/, /for sample in \{hello,studio\}\.\{osp,ospml,dart,py,clj\}; do\n/, /osprey "src\/osprey\/examples\/wasm\/\$sample" --target=wasm32 --compile -o "\$module"\n/,
+    /wasm-validate "\$module"\n/, /wasm-smoke\.mjs "\$module" "\$expected"\n/, /wasm-browser-smoke\.mjs "\$module" "\$expected"\n/,
     /make _test_wasm_goldens/]) assert.match(wasm, step)
   const doctests = job('test-wasm-doctests', ciFile)
   for (const step of [/timeout-minutes: 6/, /\*install-wasm-toolchain/, /\*download-osprey-build/,
@@ -61,7 +62,7 @@ test('analysis checks the workspace without rebuilding the release compiler', ()
 
 test('Website E2E reuses the current build and can still run when it is skipped', () => {
   const website = job('test-website', ciFile)
-  assert.match(website, /^    needs: \[changes, build\]$/m)
+  assert.match(website, /^    needs: \[changes, build, test-ferroui-browser\]$/m)
   // Plans and agent instructions are all the site never reads: a PR of only those skips it.
   assert.match(website, /^    if: \$\{\{ !cancelled\(\) && needs\.changes\.outputs\.site == 'true' \}\}$/m)
   assert.match(website, /Download compiler artifacts\n        if: \$\{\{ needs\.build\.result == 'success' \}\}[\s\S]*?name: osprey-build/)
@@ -69,7 +70,11 @@ test('Website E2E reuses the current build and can still run when it is skipped'
   const seeded = readFileSync('.github/actions/setup-osprey-compiler/action.yml', 'utf8')
     .match(/key: (\$\{\{ runner\.os \}\}-cargo-osprey-.*)/)?.[1]
   assert.ok(seeded && website.includes(`key: ${seeded}\n`), 'the website job must use the seeded cargo cache key')
-  assert.match(website, /run: npm test\n[\s\S]*?WEBSITE_PREBUILT_COMPILER: \$\{\{ needs\.build\.result == 'success' && '1' \|\| '' \}\}/)
+  // Every half runs, or the other half's tests are in no job at all.
+  const halves = website.match(/^        shard: \[(.*)\]$/m)?.[1].split(', ').map(Number)
+  assert.deepEqual(halves, halves?.map((_, index) => index + 1))
+  assert.ok(halves.length > 1 && website.includes(`run: npm test -- --shard=\${{ matrix.shard }}/${halves.length}\n`))
+  assert.match(website, /run: npm test [^\n]*\n[\s\S]*?WEBSITE_PREBUILT_COMPILER: \$\{\{ needs\.build\.result == 'success' && '1' \|\| '' \}\}/)
   const makefile = readFileSync('src/toolchain/website/Makefile', 'utf8')
   assert.match(makefile, /ifeq \(\$\(WEBSITE_PREBUILT_COMPILER\),1\)\n\ttest -x "\$\(BIN\)"\nelse\n\tcargo build .*--release -p osprey-cli\nendif/)
 })

@@ -1,21 +1,28 @@
 ---
 mlTwins: manual
 layout: page
-title: "Algebraic effects in Osprey: effects and handlers"
-description: "Algebraic effects in plain English, with runnable examples: a function asks for a file or a web request, a handler answers, and a test swaps the handler."
+title: "Typed algebraic effects in Osprey: effects and handlers"
+description: "Typed effects in plain English, with runnable examples: a function asks for a file or a web request, a handler answers, and a test swaps the handler."
 permalink: /docs/effects/
 tags: [algebraic-effects, handlers, applications, testing]
 ---
 
 {% from "native-capture.njk" import capture %}
 
-**Osprey has algebraic effects. We call them effects for short.** They let a function ask for something it needs—a file, a web request, or a log line—without knowing who will provide it. Three words do the work:
+**Typed algebraic effects give you dependency injection checked by the compiler.** A function asks to read a file. The app reads from disk, while a test returns a string from memory. Both run the same function.
 
-- An **effect** is a named list of requests, such as `Files.read` and `Files.write`. It declares what can be asked for and the types involved, and contains no code.
-- **`perform`** makes a request: `perform Files.read("osprey.toml")`. The function that performs it does not take a disk as a parameter and does not know which disk it will get.
-- A **handler** is the code that answers those requests. One `Files` handler reads and writes the real disk. Another keeps files in memory for a test. Another pretends the disk is full.
+- An **effect** declares the requests you can make, such as `Files.read` and `Files.write`, with their input and return types.
+- **`perform`** makes a request, as in `perform Files.read("osprey.toml")`.
+- A **handler** decides how to answer. It can even simulate a full disk.
 
-**Installing a handler** means running some code under it. Every request made inside that code goes to that handler, however many function calls deep the request is. So you install handlers once, at the top: the program's entry point installs the real disk, and each test installs the fake it needs. Nothing in between passes a disk, a logger or a database connection around, and the same application code runs in production and in tests without a mocking framework. If code performs a request and no handler is installed above it, the program does not compile.
+Install the handler at the entry point of the app or test. A request can come from several calls deep without passing a file service through each function. If no handler answers it, the program does not compile.
+
+<figure class="video">
+<video id="overview-video" controls playsinline preload="none" loading="lazy" poster="/assets/videos/osprey-overview-poster.jpg" width="1920" height="1080" aria-label="Osprey: effects, three flavors, and Python flavor on the GPU">
+  <source src="/assets/videos/osprey-overview.mp4" type="video/mp4">
+  <track kind="captions" srclang="en" label="English" src="/assets/videos/osprey-overview.en.vtt" default>
+</video>
+</figure>
 
 ## A real example: the package manager's file system
 
@@ -219,7 +226,7 @@ ok 3 - a read-only disk changes nothing
 # tests=3 passed=3 failed=0 skipped=0
 ```
 
-Each test double is a small class with one method per operation. `install` is ordinary Python-shaped code that has no idea which disk it is using. See [Python flavor](/docs/flavors/#records-result-and-effects) for the full syntax.
+Each test double is a small class with one method per operation. `install` is ordinary Python-shaped code that has no idea which disk it is using. See [Python flavor](/docs/python/#records-result-and-effects) for the full syntax.
 
 {{ capture("/assets/images/guides/effects-python-doubles.png", "The Playground running the Python-flavor Files test doubles: healthy_disk, full_disk and read_only_disk handlers, and three passing TAP results.", "The Python test doubles above, run in the Playground: three handlers, three passing tests.", 1440, 780) }}
 
@@ -306,7 +313,7 @@ Inside a block, `use <- withLock("osprey.toml")` wraps the rest of the block in 
 
 A `control` operation also lets the handler stop the code that made the request, or act after it finishes; see [Resumptions](/docs/resumptions/) and [stopping or continuing the code that asked](#stopping-or-continuing-the-code-that-asked).
 
-`handle static` resolves a value handler at compile time, so no handler lookup happens at run time. GPT-2 uses this to choose its [CPU or GPU tensor backend](/docs/apps/#ai-and-machine-learning).
+`handle static` resolves a value handler at compile time, so no handler lookup happens at run time. GPT-2 uses this to choose its [CPU or GPU tensor backend](/blog/2026-10-12-gpt2-on-the-gpu-surface/#write-the-model-once).
 
 ```osprey
 effect DraftConfig { autosaveSeconds: fn() -> int }
@@ -404,4 +411,4 @@ All four languages have algebraic effects with handlers. They differ in what hap
 - [Issue Inbox](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/mobile) turns application requests into commands for its Swift and Android hosts.
 - [Runnable handler examples](https://github.com/Nimblesite/osprey-examples/tree/main/src/osprey/examples/handlers) cover factories, control flow, return clauses and static selection.
 
-[Error handling](/docs/error-handling/) covers `Result`, `use`, and safe math with `try`. [Feature status](/status/#algebraic-effects) lists what remains unfinished. The [effects specification](/spec/0017-algebraiceffects/) defines the full contract.
+[Error handling](/docs/error-handling/) covers `Result`, `use`, and safe math with `try`. [Feature status](/status/#typed-algebraic-effects) lists what remains unfinished. The [effects specification](/spec/0017-algebraiceffects/) defines the full contract.

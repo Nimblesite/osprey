@@ -4,16 +4,24 @@
 // [WEBSITE-REDIRECTS] [REPO-SPLIT-NATIVE-APPS]
 const fs = require("node:fs");
 const path = require("node:path");
-const { test, expect, SITE } = require("./helpers");
+const { test, expect, SITE, builtPages, expectSource } = require("./helpers");
 
 const REDIRECTS = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../src/_data/redirects.json"), "utf8"));
 const internal = REDIRECTS.filter(({ to }) => to.startsWith("/"));
 
+async function expectArrival(page, { from, to }) {
+  await page.goto(from);
+  const [pathname, anchor] = to.split("#");
+  await expect.poll(() => new URL(page.url()).pathname, { message: from }).toBe(pathname);
+  if (anchor === "example/sqlite") await expect(page.locator('#presets [aria-pressed="true"]'), from).toHaveText("SQLite database");
+  else if (anchor) await expect(page.locator(`[id="${anchor}"]`), `${from} → #${anchor}`).toHaveCount(1);
+  await expect(page.locator("h1")).not.toHaveText(/has moved/);
+}
 test("every moved page redirects to a page that exists", async ({ page }) => {
-  expect(REDIRECTS.length).toBeGreaterThanOrEqual(24);
+  expect(REDIRECTS.length).toBeGreaterThanOrEqual(60);
   expect(new Set(REDIRECTS.map(({ from }) => from)).size).toBe(REDIRECTS.length);
   for (const { from, to, title } of REDIRECTS) {
-    expect(from, from).toMatch(/^\/[a-z0-9/-]*\/$/);
+    expect(from, from).toMatch(/^\/[A-Za-z0-9_/-]*\/$/);
     expect(to, from).toMatch(/^(\/|https:\/\/)/);
     expect(REDIRECTS.some((r) => r.from === to.split("#")[0]), `${from} chains to another redirect`).toBe(false);
     const html = fs.readFileSync(path.join(SITE, from, "index.html"), "utf8");
@@ -23,20 +31,14 @@ test("every moved page redirects to a page that exists", async ({ page }) => {
     expect(html, from).toContain(`<h1>${title} has moved</h1>`);
     expect(html, from).toContain(`<a href="${to}">`);
   }
-  for (const { from, to } of internal) {
-    await page.goto(from);
-    const [pathname, anchor] = to.split("#");
-    await expect.poll(() => new URL(page.url()).pathname, { message: from }).toBe(pathname);
-    if (anchor) await expect(page.locator(`[id="${anchor}"]`), `${from} → #${anchor}`).toHaveCount(1);
-    await expect(page.locator("h1")).not.toHaveText(/has moved/);
-  }
+  for (const redirect of internal) await expectArrival(page, redirect);
 });
 
 test("no built page or navigation links to a moved URL", () => {
   const moved = new Set(REDIRECTS.map(({ from }) => from));
   const nav = JSON.stringify(JSON.parse(fs.readFileSync(path.resolve(__dirname, "../src/_data/navigation.json"), "utf8")));
   for (const from of moved) expect(nav, from).not.toContain(`"${from}"`);
-  const pages = fs.readdirSync(SITE, { recursive: true }).filter((file) => file.endsWith(".html"));
+  const pages = builtPages();
   expect(pages.length).toBeGreaterThan(100);
   for (const file of pages) {
     const html = fs.readFileSync(path.join(SITE, file), "utf8");
@@ -47,6 +49,81 @@ test("no built page or navigation links to a moved URL", () => {
     }
     expect(stale, `${file} links to moved URLs`).toEqual([]);
   }
+});
+
+function readPages(batch) {
+  const parser = new DOMParser();
+  return batch.map(([url, html]) => {
+    const doc = parser.parseFromString(html, "text/html");
+    const { origin } = new URL(url);
+    const links = [...doc.querySelectorAll("a[href]")].map(a => new URL(a.getAttribute("href"), url))
+      .filter(link => link.origin === origin && link.pathname.endsWith("/"))
+      .map(link => link.pathname + link.hash);
+    return {
+      url, title: doc.title, links: [...new Set(links)], ids: [...doc.querySelectorAll("[id]")].map(el => el.id),
+      headings: doc.querySelectorAll("h1").length, canonical: doc.querySelector('link[rel="canonical"]')?.href,
+      description: doc.querySelector('meta[name="description"]')?.content,
+      image: doc.querySelector('meta[property="og:image"]')?.content,
+    };
+  });
+}
+
+async function publishedPages(page) {
+  const xml = fs.readFileSync(path.join(SITE, "sitemap.xml"), "utf8");
+  const sources = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, url]) =>
+    [url, fs.readFileSync(path.join(SITE, new URL(url).pathname, "index.html"), "utf8")]);
+  const pages = new Map();
+  const batchSize = 20;
+  for (let i = 0; i < sources.length; i += batchSize) {
+    const batch = await page.evaluate(readPages, sources.slice(i, i + batchSize));
+    for (const entry of batch) pages.set(new URL(entry.url).pathname, entry);
+  }
+  return pages;
+}
+
+async function checkDestination(page, pages, link) {
+  const [to, id] = link.split("#");
+  if (!pages.has(to)) return false;
+  if (!id || pages.get(to).ids.includes(decodeURIComponent(id))) return true;
+  // Playground share links encode a program in the fragment. Open each in a fresh document.
+  if (to !== "/playground/" || !id.includes("/")) return false;
+  await page.goto("about:blank");
+  await page.goto(link);
+  await expectSource(page, decodeURIComponent(id.slice(id.indexOf("/") + 1)));
+  return true;
+}
+
+test("every sitemap page has its own title, one main heading, preview metadata and working links", async ({ page }) => {
+  const pages = await publishedPages(page);
+  expect(pages.size).toBeGreaterThan(400);
+  const titles = new Map();
+  const errors = [];
+  for (const [from, entry] of pages) {
+    if (!entry.title || !entry.description || !entry.image || entry.canonical !== entry.url || entry.headings !== 1) errors.push(from);
+    if (titles.has(entry.title)) errors.push(`${from} shares a title with ${titles.get(entry.title)}`);
+    titles.set(entry.title, from);
+    for (const link of entry.links) {
+      if (!await checkDestination(page, pages, link)) errors.push(`${from} → ${link}`);
+    }
+  }
+  expect(errors).toEqual([]);
+});
+
+test("follow typed effects from the docs to the current release and choose a memory model for installation", async ({ page }) => {
+  await page.goto("/docs/");
+  const article = page.locator("article");
+  await article.getByRole("link", { name: "Typed algebraic effects", exact: true }).click();
+  await expect(article).toContainText("dependency injection");
+  await article.getByRole("link", { name: "Feature status" }).click();
+  await expect(page.locator("#typed-algebraic-effects")).toBeInViewport();
+  await article.locator('a[href="/docs/releases/"]').first().click();
+  const latest = article.locator("h2 a[href*='/releases/tag/']").first();
+  await expect(latest).toHaveText(/^v\d+\.\d+\.\d+/);
+  await expect(article.locator("h2 + p").first()).toContainText("Latest");
+  await article.locator('a[href="/docs/installation/"]').first().click();
+  await expect(article.locator("#windows + p")).toContainText("--memory=arc");
+  await article.locator('a[href="/docs/memory/"]').first().click();
+  await expect(article.locator("table").first().locator("tbody tr td:nth-child(2)")).toHaveText(["--memory=gc", "--memory=arc", "--memory=ownership"]);
 });
 
 test("the Dependent types guide shows both disciplines, their output and their rejections", async ({ page }) => {

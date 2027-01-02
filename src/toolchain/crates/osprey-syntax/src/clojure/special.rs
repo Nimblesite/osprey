@@ -18,6 +18,7 @@ const CLASSES: &[(&str, &str)] = &[
     ("IllegalArgumentException", "IllegalArgumentException"),
     ("IllegalStateException", "IllegalStateException"),
     ("IndexOutOfBoundsException", "IndexOutOfBoundsException"),
+    ("NullPointerException", "NullPointerException"),
     ("NumberFormatException", "NumberFormatException"),
     (
         "UnsupportedOperationException",

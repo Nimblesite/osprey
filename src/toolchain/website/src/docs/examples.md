@@ -7,14 +7,19 @@ tags: [examples, applications, perception, vigil, flosprey, shadcn]
 ---
 
 {% from "native-capture.njk" import capture, clip %}
+{% from "mobile-gallery.njk" import gallery %}
 
-Everything below is written in Osprey, runs today and has its source on GitHub. The films and screenshots show the real apps.
+Watch Perception mix a track, see Vigil inspect a Mac or [run an example locally](/docs/). Each project links to its source.
 
 ## Perception: a music studio
 
 Every sound in [Perception](https://perceptionsynth.studio/) is a patch you can open, rewire and hear while the song plays.
 
 {% videoPlayer "perception-bend-a-synth", true %}
+
+Light Orchestra plays the same synthesis from your phone:
+
+{% videoPlayer "light-orchestra", true %}
 
 **[Download Perception](https://perceptionsynth.studio/)** · [source](https://github.com/Nimblesite/perception)
 
@@ -31,6 +36,10 @@ Vigil looks for signs of spyware on a Mac and shows the evidence behind every wa
 [Flosprey](https://flosprey.dev/) ports the Flutter framework to Osprey's [Dart flavor](/docs/dart/). Here it runs our port of [Wonderous by gskinner](https://github.com/gskinnerTeam/flutter-wonderous-app), compiled to native code with no Dart VM.
 
 {% videoPlayer "wonderous", true %}
+
+{{ gallery(wonderous.screenshots) }}
+
+The port is still in progress. Wonderous is MIT, © 2022 gskinner.com; gskinner did not make or endorse this port. Photography is from Unsplash and artwork from The Metropolitan Museum of Art's Open Access collection. Flutter and the related logo are trademarks of Google LLC. We are not endorsed by or affiliated with Google LLC.
 
 **[Flosprey](https://flosprey.dev/)** · [Wonderous port source](https://github.com/Nimblesite/flosprey/tree/main/src/osprey/examples/flosprey_wonderous)
 
@@ -123,5 +132,5 @@ make test ONLY=handlers
 
 ## More programs
 
-- **[What runs on Osprey](/docs/apps/)**: web servers, AI models on the GPU and WebAssembly.
+- **[What runs on Osprey](/docs/apps/)**: each kind of program, where it runs and what does not run yet.
 - **[Tutorials](/docs/tutorials/)**: programs built and changed step by step, on video.

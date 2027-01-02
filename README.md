@@ -4,6 +4,8 @@
 
 # Osprey
 
+**Osprey is a safe, elegant and fast programming language for apps, servers and GPU code.** [Typed effects](#typed-algebraic-effects-code-asks-handlers-decide) keep side effects out of your logic: code asks for what it needs, a handler decides what happens, and the compiler checks every request is handled. It already runs a [full DAW](https://perceptionsynth.studio/), phone apps, web servers and GPT-2.
+
 <table align="center">
   <thead>
     <tr><th colspan="3">The Osprey repositories</th></tr>
@@ -23,11 +25,28 @@
   </tfoot>
 </table>
 
-Osprey is uncompromising: **safe, elegant and fast**, with no trade between them. It already runs real apps on Mac, Windows, iPhone and Android, web servers, and AI models on the GPU.
+## Native apps, written in Osprey
 
-Write the logic once and the compiler checks all of it. Handlers decide where it runs: SwiftUI or WinUI, CPU or GPU, the real disk or a test.
+<p align="center">
+  <a href="https://perceptionsynth.studio/"><img src="src/toolchain/website/src/assets/images/blog/perception-timeline-studio.png" width="820" alt="Perception's timeline: a 14-track song called Phosphor Drift, with the piano roll below and the gain, pan and bus routing of the selected track on the right"></a>
+</p>
 
-Osprey is actively evolving. Try it on your own projects and see how it fits your work.
+Perception is a full DAW: timeline, piano roll, mixer and modular synthesis, all written in Osprey.
+
+<table align="center">
+  <tr>
+    <td align="center"><img src="https://media.githubusercontent.com/media/Nimblesite/osprey-native/main/src/osprey/examples/agent/screenshot.png" height="250" alt="Osprey Agent on macOS: a finished coding task with a table of the files it changed, the new code and its token usage"></td>
+    <td align="center"><img src="src/toolchain/website/src/assets/images/blog/casting-player-windows-searched.webp" height="250" alt="Casting on Windows: an audio player with a Chromecast selected"></td>
+    <td align="center"><img src="src/toolchain/website/src/assets/images/mobile/issue-inbox-ios.webp" height="250" alt="Issue Inbox on iPhone: a searchable list of a repository's open GitHub issues"></td>
+  </tr>
+  <tr>
+    <td align="center"><b><a href="https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/agent">Osprey Agent</a></b><br>macOS</td>
+    <td align="center"><b><a href="https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/casting">Casting</a></b><br>Windows</td>
+    <td align="center"><b><a href="https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/mobile">Issue Inbox</a></b><br>iPhone</td>
+  </tr>
+</table>
+
+These three are built with [Osprey Native](https://ospreynative.dev/). [See the examples](https://www.ospreylang.dev/docs/examples/).
 
 ## Get started: install Osprey and run the examples
 
@@ -77,80 +96,93 @@ Complete programs to read and run, in **[osprey-examples](https://github.com/Nim
 
 [Every example](https://github.com/Nimblesite/osprey-examples#readme), including stateful HTTP, mixed syntax flavors, the AST map and profiling.
 
-## A whole Flutter framework app, compiled by Osprey
+## Flutter on Osprey, in the Dart syntax you already know
 
-<table align="center"><tr><td><img src="src/toolchain/website/src/assets/images/wonderous/colosseum.webp" width="160" alt="The Colosseum home screen of our Wonderous port, an illustration with poppies in front"></td><td><img src="src/toolchain/website/src/assets/images/wonderous/article.webp" width="160" alt="The Chichen Itza article, with a photo sliding under the text and a hidden artifact"></td><td><img src="src/toolchain/website/src/assets/images/wonderous/photos.webp" width="160" alt="The photo wall, with one photo of Chichen Itza in focus"></td><td><img src="src/toolchain/website/src/assets/images/wonderous/artifacts.webp" width="160" alt="The artifact carousel, showing a gold ring with a turquoise scarab"></td><td><img src="src/toolchain/website/src/assets/images/wonderous/timeline.webp" width="160" alt="The global timeline of the eight wonders, at 1450 CE"></td></tr></table>
+This whole app is Osprey code:
 
-This is our port of [Wonderous by gskinner](https://github.com/gskinnerTeam/flutter-wonderous-app): eight animated wonders, articles whose pictures move as you scroll, a photo wall with artifacts hidden in it, a searchable museum collection and a global timeline, in English and Chinese. **It is Dart-flavor Osprey, compiled to a native iPhone app. No Dart VM and no Flutter engine:** [Flosprey](https://flosprey.dev/) ports the framework to Osprey, and [FerroUI](https://github.com/wieslawsoltes/FerroUI) draws the frames.
+```dart
+import 'package:flutter/material.dart';
 
-**[▶ Watch the film](https://www.ospreylang.dev/docs/apps/#wonderous-a-flutter-framework-app-on-osprey)** · [Source](https://github.com/Nimblesite/flosprey/tree/main/src/osprey/examples/flosprey_wonderous)
+void main() => runApp(const CounterApp());
 
-<sub>Screens from the iPhone simulator. The port is still in progress. Wonderous is MIT, © 2022 gskinner.com; gskinner did not make or endorse this port. Photography from Unsplash, artwork from The Metropolitan Museum of Art's Open Access collection. Flutter and the related logo are trademarks of Google LLC. We are not endorsed by or affiliated with Google LLC.</sub>
+class CounterApp extends StatefulWidget {
+  const CounterApp({super.key});
 
-## Write the logic once; the edge picks the disk
+  @override
+  State<CounterApp> createState() => AppState();
+}
 
-This is a package install, trimmed. `install` and `writeLock` ask for a logger and a file write with `perform`, but nothing passes them a disk or a logger:
+class AppState extends State<CounterApp> {
+  int count = 0;
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    home: Scaffold(
+      appBar: AppBar(title: const Text('Counter')),
+      body: Center(child: Text('Pushed $count times')),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () => setState(() { count++; }),
+        child: const Icon(Icons.add),
+      ),
+    ),
+  );
+}
+```
+
+<img src="https://media.githubusercontent.com/media/Nimblesite/flosprey/main/docs/assets/wonderous.gif" width="130" align="right" alt="Our Wonderous port in the iOS Simulator, moving between Machu Picchu and the Taj Mahal">
+
+[Flosprey](https://flosprey.dev/) is our port of the Flutter™ framework, written in the Dart [flavor](https://www.ospreylang.dev/docs/flavors/) (preview). This is our unfinished port of [Wonderous by gskinner](https://github.com/gskinnerTeam/flutter-wonderous-app), compiled to a native iPhone app with no Dart VM. [Watch the film](https://www.ospreylang.dev/docs/examples/#flosprey-flutter-apps-without-flutters-engine) or [read the source](https://github.com/Nimblesite/flosprey/tree/main/src/osprey/examples/flosprey_wonderous).
+
+<sub>Wonderous is MIT, © 2022 gskinner.com; gskinner did not make or endorse this port. Photography from Unsplash, artwork from The Metropolitan Museum of Art's Open Access collection. Flutter and the related logo are trademarks of Google LLC. We are not endorsed by or affiliated with Google LLC.</sub>
+
+<br clear="right">
+
+## Typed algebraic effects: code asks, handlers decide
+
+Osprey has typed effects. Think of dependency injection that the compiler checks: `perform` asks, and the handler decides what happens. It can do the work, fake it, fail it, or stop right there.
 
 ```osprey
-effect Files { write: fn(string, string) -> Result<int, string> }
-effect Log { info: fn(string) -> Unit }
+effect Database { addUser: fn(string) -> Result<int, string> }
 
-// Deep in the app: no disk or logger is passed in.
-fn writeLock(lock) = match perform Files.write("osprey.lock", lock) {
-    Success _ => "installed"
-    Error { message: message } => "rolled back: ${message}"
-}
-fn install(name) = {
-    perform Log.info("resolving ${name}")
-    writeLock("${name} = 2")
+fn signUp(email) = match perform Database.addUser(email) {
+    Success _ => "welcome"
+    Error { message: message } => "try again later: ${message}"
 }
 
-// The app's edge picks the real disk and logger, once.
-let shipped = {
-    handle Files { write path text => writeFile(path, text) }
-    handle Log { info text => print("log: ${text}") }
-    install("serde")
+// Production uses the real store.
+let app = {
+    handle Database { addUser email => writeFile("users.txt", email) }
+    signUp("ada@example.com")
 }
-print(shipped)
+print(app)
 
-// A test swaps in a full disk. The app code does not change.
-test("a full disk rolls back", fn() => {
-    handle Files { write _ _ => Error { message: "disk full" } }
-    handle Log { info text => expect(text, "resolving serde") }
-    expect(install("serde"), "rolled back: disk full")
+// The test mocks it. signUp() does not change.
+test("an offline database is reported", fn() => {
+    handle Database { addUser _ => Error { message: "offline" } }
+    expect(signUp("ada@example.com"), "try again later: offline")
 })
 ```
 
-```text
-log: resolving serde
-installed
-ok 1 - a full disk rolls back
-1..1
-# tests=1 passed=1 failed=0 skipped=0
-```
-
-The program's edge installs the real disk and logger once, and every function below it uses them. The test installs a disk that is always full and a logger that checks what was logged; the app code is unchanged and no file is touched. Types are inferred, the `match` must cover both `Success` and `Error`, and removing a handler is a compile error.
-
-Read the [effects guide, including the ML version](https://www.ospreylang.dev/docs/effects/), or [try Osprey online](https://www.ospreylang.dev/playground/).
+Forget a handler and it won't compile: see the [effects guide](https://www.ospreylang.dev/docs/effects/) or [try it online](https://www.ospreylang.dev/playground/).
 
 ## Find your way around
 
 | Start here | What you will find |
 | --- | --- |
-| [osprey-examples](https://github.com/Nimblesite/osprey-examples) | Complete example programs. Start here to learn from working code |
-| [src/osprey/examples/](src/osprey/examples/README.md) | Programs the compiler's own tests use: disciplines, proofs, the Python and Wasm targets, the test inventory, and programs the compiler must reject. Apps live in the split repositories above |
-| [src/toolchain/crates/](src/toolchain/crates) | Rust compiler, type checker, code generation, formatter, language server and debugger |
+| [osprey-examples](https://github.com/Nimblesite/osprey-examples) | Complete programs to learn from |
+| [src/osprey/examples/](src/osprey/examples/README.md) | Programs the compiler's own tests use, including ones it must reject |
+| [src/toolchain/crates/](src/toolchain/crates) | The Rust compiler, formatter, language server and debugger |
 | [src/osprey/packages/](src/osprey/packages/README.md) | Osprey libraries in every syntax flavor |
 | [src/toolchain/compiler/runtime/](src/toolchain/compiler/runtime) | C runtime and GPU adapters |
 | [src/toolchain/tree-sitter-osprey/](src/toolchain/tree-sitter-osprey) | Default-flavor grammar |
 | [src/osprey/tests/](src/osprey/tests) | Default and ML language suites with shared golden output |
-| [docs/](docs/README.md) | Specifications, delivery plans and contributor architecture |
-| [src/toolchain/website/](src/toolchain/website) | Language guides, reference pages and public website |
+| [docs/](docs/README.md) | Specifications, plans and architecture |
+| [src/toolchain/website/](src/toolchain/website) | The website, guides and reference |
 | [src/toolchain/vscode-extension/](src/toolchain/vscode-extension/README.md) | Editor integration |
-| [scripts/](scripts/README.md) | Build rules, validation, platform tooling and packaging support |
+| [scripts/](scripts/README.md) | Build, validation and packaging |
 | [docs/book/](docs/book/README.md), [src/toolchain/benchmarks/](src/toolchain/benchmarks/README.md) | The Osprey book and measured comparisons |
 
-The [repository map](docs/contributing/repository-map.md) explains the compilation pipeline, build entry points and where a change belongs. The [contributing guide](CONTRIBUTING.md) covers setup and coordination.
+The [repository map](docs/contributing/repository-map.md) shows where a change belongs, and the [contributing guide](CONTRIBUTING.md) covers setup.
 
 ## Build and verify
 
@@ -161,21 +193,23 @@ make test
 make ci
 ```
 
-Run these from the repository root. The compiler is written to `target/release/osprey`. The root Makefile defines every public target; their configuration and private steps live in `scripts/make/`.
+Run these from the repository root. The compiler is written to `target/release/osprey`; `make help` lists every target.
 
 [Hunt](src/toolchain/website/src/docs/hunt.md) finds inputs that crash a program: `make -C src/osprey/tests/hunt hunt FILE=src/osprey/tests/hunt/crash.osp HUNT_ARGS="--input-bytes 1 --max-time 10"` finds the input `"9"`, which triggers the demo's deliberate crash. Exit status 1 is expected; open the printed HTML report.
 
-Work on it from any device: [the dev container](.devcontainer/README.md) is the Linux machine CI runs on, and [CLOUD-SETUP.md](CLOUD-SETUP.md) sets the repository up in Claude's cloud.
+Work on it from any device: use [the dev container](.devcontainer/README.md) or [Claude's cloud](CLOUD-SETUP.md).
 
 ## Language
 
-- **Effects** (algebraic effects): a function asks for what it needs; a handler supplies it. Swap the handler in a test and the function does not change. [Guide](src/toolchain/website/src/docs/algebraic-effects.md).
-- **Types:** inferred, with algebraic data types, exhaustive matching and a `Result` for every failure.
-- **Your syntax, one language:** every syntax flavor shares one compiler, type system and effects, and flavors mix in one project. Today that is Default (braces, `.osp`), ML (indentation, `.ospml`), [Python](https://www.ospreylang.dev/docs/flavors/#python-flavor) (`.py`) and [TypeScript](https://www.ospreylang.dev/docs/flavors/#typescript-flavor) (`.ts`); more flavors are on the way, and soon you will be able to bring your own syntax or invent one.
-- **Arithmetic:** integer overflow and division by zero follow an explicit `Arith` policy. [Contract](docs/specs/language/0037-ArithmeticEffects.md).
-- **Memory:** tracing GC by default. `--memory=arc` frees memory at known points with no pauses; `--memory=ownership` checks ownership at compile time. [Choosing one](docs/specs/compiler/0018-MemoryManagement.md#backend-selection-mem-backends).
-
-[Talon Bank](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/examples/talon/README.md) shares its logic between web and mobile. [Issue Inbox](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/examples/mobile/README.md) runs the same state and screens on iOS and Android. [GPT-2](https://github.com/Nimblesite/osprey-ai/blob/main/src/osprey/examples/llms/gpt2/README.md), in [osprey-ai](https://github.com/Nimblesite/osprey-ai), runs on the CPU or the GPU by switching one handler.
+- **Types:** fully inferred, with algebraic data types and exhaustive matching. There are no exceptions and no `null`: a failure is a `Result` you have to handle.
+- **Arithmetic:** overflow and division by zero never slip through. Wrap the formula in `try` and a fault becomes a `Result`, on the CPU or inside a GPU kernel. Leave one unhandled and the program does not compile. [Error handling](https://www.ospreylang.dev/docs/error-handling/).
+- **Memory:** no manual memory management, and three models for the same source. [Choose one](https://www.ospreylang.dev/docs/memory/):
+  - `--memory=gc`: tracing garbage collection, the default on macOS and Linux.
+  - `--memory=arc`: Perceus reference counting. It frees each value at its last use, with no collection pauses or cycle collector. The default for phones and WebAssembly, and the one to pick on Windows.
+  - `--memory=ownership`: the compiler finds one owner for every value, with no annotations and no run-time counting, and refuses a program where it can't.
+- **Concurrency:** fibers and channels, with no separate `async` form of a function.
+- **Guarantees** (experimental): add the `@osprey/bounded` package, write `@bound p in 0..100` above a function, and the compiler refuses any call outside that range. [Guide](https://www.ospreylang.dev/docs/guarantees/).
+- **Syntax flavors:** one language in the syntax you know: Default (`.osp`), ML (`.ospml`), Python, TypeScript, Dart (preview) and Clojure (preview, single files). Mix all but Clojure in one project. [Flavors](https://www.ospreylang.dev/docs/flavors/).
 
 [Feature status](src/toolchain/website/src/status.md) lists what works on each target and what is unfinished.
 

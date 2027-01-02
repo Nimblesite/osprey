@@ -79,8 +79,8 @@ no second copy. [`report.py`](report.py) generates it from `runs/` into
 `src/toolchain/website/src/_includes/benchmarks-tables.html` (committed), and a menu there switches between
 machines ([BENCH-BY-MACHINE]). Every bench run adds its file and refreshes the page; commit both. Every
 table names its CPU, OS, Osprey commit and language versions, and a run that does not record them
-all stays off the page. Languages are compared on one machine only, each from
-its latest full run there, whatever the day. A run with `"busy": true` is left out: other work ran on the machine. `make -C src/toolchain/benchmarks bench-page`
+all stays off the page. One exception: the recovered run of 20 August 2026 says "version not recorded" where a version would be. Languages are compared on one machine only, each from
+its latest full run there, whatever the day; a program only another run measured comes from that run. A run with `"busy": true` had other work on the machine: its column says so, and it shows only for a language with no quieter run. `make -C src/toolchain/benchmarks bench-page`
 rebuilds the page without timing anything.
 
 ## The benchmarks (24)

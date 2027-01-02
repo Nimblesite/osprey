@@ -1,0 +1,90 @@
+// [FERROUI-WASM-SCENE] A scene ([UI-SCENE] of Osprey Native) painted by a FerroUI control: the control is as wide as its
+// place, keeps the scene's shape, and draws the primitives from the back layer to the front through FerroUI's C ABI.
+namespace painter
+
+import ferro::Ferro
+
+(** What is painted: a scene's size in its own units and its primitives, the back layer first. *)
+type Painting =
+    paintWidth : float
+    paintHeight : float
+    paintShapes : List<ui::Primitive>
+
+(** The scene control: registers its class, writes it into a frame, and turns its points into scene units. *)
+module Painter
+    className = "OspreyScene"
+
+    // FerroUI takes 0xAARRGGBB where a scene packs 0xRRGGBBAA.
+    argb color = bitOr (shiftLeft (bitAnd color 255) 24) (shiftRight color 8)
+
+    fill color = ferroui::ferro_draw_brush (argb color)
+
+    over (a, b) = (try (a / b)) ?: 0.0
+
+    (** Nothing to paint. *)
+    export blank = Painting(paintWidth = 1.0, paintHeight = 1.0, paintShapes = [])
+
+    // The size of one scene unit on `object`, in points.
+    unit (painting, object) = over (ferroui::ferro_layout_bounds_width object, painting.paintWidth)
+
+    ellipse (context, x, y, radius, color) = ferroui::ferro_draw_ellipse (context, x - radius, y - radius, radius * 2.0, radius * 2.0, fill color, 0)
+
+    // A rectangle turned about its centre.
+    rect (context, x, y, w, h, angle, color) =
+        _ = ferroui::ferro_draw_push_transform (context, cos angle, sin angle, 0.0 - sin angle, cos angle, x, y)
+        _ = ferroui::ferro_draw_rect (context, 0.0 - w * 0.5, 0.0 - h * 0.5, w, h, 0.0, 0.0, fill color, 0)
+        ferroui::ferro_draw_pop context
+
+    (** `points` (`x0, y0, x1, y1, ...`) as FerroUI's path data. *)
+    export line points = join (mapList (toList (range (0, intDiv (length points) 2)), \i => "${points[satMul i 2] ?: 0.0},${points[satAdd (satMul i 2) 1] ?: 0.0}"), " L ")
+
+    strip (context, points, color, stroke) = ferroui::ferro_draw_path (context, "M ${line points}", 0 - 1, 0, ferroui::ferro_draw_pen (argb color, stroke))
+
+    letters (context, text, x, y, size, color) = ferroui::ferro_draw_text (context, text, 0 - 1, x, y, size, fill color)
+
+    // Images and free paths are not painted yet; no scene shown in the playground has any.
+    shape (context, primitive) = match primitive
+        ui::Rect x y w h angle color _ => toInt (rect (context, x, y, w, h, angle, color))
+        ui::Disc x y radius color _ => toInt (ellipse (context, x, y, radius, color))
+        ui::Strip points color stroke _ => toInt (strip (context, points, color, stroke))
+        ui::Glyphs glyphs x y size color _ => toInt (letters (context, glyphs, x, y - size, size, color))
+        ui::Lettering text x y size color _ _ _ => toInt (letters (context, text, x, y, size, color))
+        _ => 0
+
+    (** Paints `painting` on the control `object` into the drawing `context` of its render callback. *)
+    export paint (painting, object, context) =
+        scale = unit (painting, object)
+        _ = ferroui::ferro_draw_push_clip (context, 0.0, 0.0, painting.paintWidth * scale, painting.paintHeight * scale)
+        _ = ferroui::ferro_draw_push_transform (context, scale, 0.0, 0.0, scale, 0.0, 0.0)
+        _ = foldList (painting.paintShapes, 0, \(_, primitive) => shape (context, primitive))
+        _ = ferroui::ferro_draw_pop context
+        ferroui::ferro_draw_pop context
+
+    (** Gives the control the whole `width` offered and the height that keeps the scene's shape. *)
+    export measure (painting, width) = ferroui::ferro_layout_result (width, over (width * painting.paintHeight, painting.paintWidth))
+
+    (** Registers the scene control: its class, whose callbacks the host sets, since C takes only a function named in place. *)
+    export registered () =
+        class = ferroui::controlClass (className, ferroui::baseControl ())
+        _ = ferroui::numberProperty (class, "Painted", 0.0, ferroui::affectsRender ())
+        class
+
+    depth primitive = match primitive
+        ui::Rect _ _ _ _ _ _ d | ui::Disc _ _ _ _ d | ui::Strip _ _ _ d | ui::Sprite _ _ _ _ _ _ _ d => d
+        ui::Glyphs _ _ _ _ _ d | ui::Lettering _ _ _ _ _ d _ _ | ui::Path _ _ _ _ _ _ d => d
+
+    layers shapes = foldList (shapes, 0, \(top, s) => max top (depth s))
+
+    layered shapes = foldList (toList (range (0, satAdd (layers shapes) 1)), [], \(out, at) => listConcat out (filterList (shapes, \s => depth s == at)))
+
+    (** What a scene of `shapes`, `width` by `height` units, paints. *)
+    export painting (width, height, shapes) = Painting(paintWidth = width, paintHeight = height, paintShapes = layered shapes)
+
+    (** Writes the scene control into the open frame; `turn` differs from the last, so FerroUI paints again. *)
+    export write turn =
+        _ = Ferro::open (className, 0)
+        _ = Ferro::number ("Painted", turn)
+        Ferro::close ()
+
+    (** A point of the control in scene units. *)
+    export located (painting, object, value) = over (value, unit (painting, object))

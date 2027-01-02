@@ -11,10 +11,9 @@ import Prism from "prismjs";
 import "prismjs/components/prism-python.js";
 import { DateTime } from "luxon";
 import { renderToString as renderTypeDiagram } from "typediagram-core";
-// Shared by the syntaxhighlight plugin, the transform below, and the browser
-// studio page — one grammar, one colour scheme for the language.
+// Shared by the syntaxhighlight plugin, the transform below, and the
+// playground — one grammar, one colour scheme for the language.
 import { ospreyGrammar } from "./src/js/osprey-grammar.mjs";
-import { ospreyMlGrammar } from "./src/js/wasm-compiler-presets.mjs";
 import videos from "./lib/videos.mjs";
 import {
   decodeEntities,
@@ -29,13 +28,37 @@ import {
 import { currentDoc, navIcon, renderNavigation } from "./lib/navigation.mjs";
 import { versionAssets } from "./lib/asset-versions.mjs";
 
+// ML flavor (.ospml) — offside layout, curry-by-default, whitespace application,
+// `\x => e` lambdas and `:=` mutation (specs 0024 and 0023).
+const ospreyMlGrammar = {
+  ...ospreyGrammar,
+  comment: [
+    ...ospreyGrammar.comment,
+    { pattern: /\(\*(?:[^(*]|\((?!\*)|\*(?!\))|\(\*[\s\S]*?\*\))*\*\)/, greedy: true },
+  ],
+  function: [
+    ospreyGrammar.function,
+    { pattern: /(^[ \t]*)[a-zA-Z_][a-zA-Z0-9_]*(?=[ \t]+[\w"(\[])/m, lookbehind: true },
+  ],
+  keyword:
+    /\b(?:let|mut|match|type|effect|perform|handler|handle|static|control|abort|once|many|replayable|resume|return|use|try|finally|never|in|extern|spawn|await|yield|if|else|import|module|true|false|where|Unit|Result|Success|Error|Option|Some|None|Ok|Err|Handler)\b/,
+};
+
 const SITE_URL = "https://www.ospreylang.dev";
 const AUTHOR_URL = "https://www.christianfindlay.com/";
 
+// What the playground's Monaco editor loads, of the 100 MB package.
+const MONACO = ["loader.js", "base", "editor", "basic-languages/clojure", "basic-languages/dart", "basic-languages/python"];
+
 function copyBrowserLibraries(config) {
+  for (const part of MONACO) {
+    config.addPassthroughCopy({ [`node_modules/monaco-editor/min/vs/${part}`]: `assets/vendor/monaco/vs/${part}` });
+  }
   config.addPassthroughCopy({
     "node_modules/prismjs/components/prism-core.min.js": "assets/vendor/prism/prism-core.min.js",
     "node_modules/prismjs/components/prism-sql.min.js": "assets/vendor/prism/prism-sql.min.js",
+    "node_modules/monaco-editor/LICENSE": "assets/vendor/monaco/LICENSE",
+    "node_modules/monaco-editor/ThirdPartyNotices.txt": "assets/vendor/monaco/ThirdPartyNotices.txt",
     "node_modules/prismjs/LICENSE": "assets/vendor/prism/LICENSE",
     "node_modules/sql.js/dist/sql-wasm.js": "assets/vendor/sqlite/sql-wasm.js",
     "node_modules/sql.js/dist/sql-wasm.wasm": "assets/vendor/sqlite/sql-wasm.wasm",
@@ -296,36 +319,33 @@ export default function (eleventyConfig) {
   // Browsers ask for /favicon.ico whatever the page links.
   eleventyConfig.addPassthroughCopy("src/favicon.ico");
   copyBrowserLibraries(eleventyConfig);
-  // Publish WebAssembly demo assets for the native /wasm/ page. The deploy
-  // pipeline runs `make -C src/toolchain/website wasm-site` first so generated binaries land here.
-  eleventyConfig.addPassthroughCopy({
-    "../../osprey/examples/wasm/build/studio.osp.wasm": "wasm/build/studio.osp.wasm",
-  });
-  eleventyConfig.addPassthroughCopy({
-    "../../osprey/examples/wasm/build/studio.ospml.wasm": "wasm/build/studio.ospml.wasm",
-  });
+  // The playground's compiler and apps, which `make -C src/toolchain/website wasm-site` builds first.
   eleventyConfig.addPassthroughCopy({ "../../osprey/examples/wasm/wasi-shim.mjs": "wasm/wasi-shim.mjs" });
   for (const name of [
     "browser-compiler.mjs",
     "ferroui-host.mjs",
     "build/ferroui-abi.json",
-    "build/ferroui-counter.json",
+    "build/ferroui",
+    "build/flutter-counter.json",
+    ...["ml", "dart", "osp", "py"].flatMap((syntax) => [`build/orrery-${syntax}.json`, `build/counter-${syntax}.json`]),
     "build/osprey-browser.wasm",
     "build/osprey_runtime_wasm_arc.wasm",
   ]) {
-    eleventyConfig.addPassthroughCopy({ [`../../osprey/examples/wasm/${name}`]: `wasm/${name}` });
-  }
-  for (const name of ["build/flutter-counter.json", "build/ferroui-counter.json", "build/ferroui"]) {
     const source = `../../osprey/examples/wasm/${name}`;
-    if (existsSync(source)) eleventyConfig.addPassthroughCopy({ [source]: `wasm/${name}` });
+    if (!existsSync(source)) console.warn(`The playground is built without ${name}: run make -C src/toolchain/website wasm-site.`);
+    eleventyConfig.addPassthroughCopy({ [source]: `wasm/${name}` });
   }
-  // The playground's "Install (tested)" presets are the install test itself, in each flavor.
-  for (const extension of ["ospml", "osp", "py"]) {
+  // The playground's "Test with fakes" examples are the install test itself, in each flavor.
+  for (const extension of ["ospml", "dart", "osp", "py"]) {
     const name = `install.test.${extension}`;
     eleventyConfig.addPassthroughCopy({ [`../../osprey/tests/effects/install/${name}`]: `playground/samples/${name}` });
   }
-  eleventyConfig.addPassthroughCopy({ "../../osprey/examples/wasm/studio.osp": "wasm/studio.osp" });
-  eleventyConfig.addPassthroughCopy({ "../../osprey/examples/wasm/studio.ospml": "wasm/studio.ospml" });
+  // Its database and its language tour, in every flavor.
+  for (const name of ["studio", "hello"]) {
+    for (const extension of ["ospml", "dart", "osp", "py", "clj"]) {
+      eleventyConfig.addPassthroughCopy({ [`../../osprey/examples/wasm/${name}.${extension}`]: `playground/samples/${name}.${extension}` });
+    }
+  }
 
   // [WEBSITE-ASSET-VERSIONS]: hash local CSS/JS/worker/Wasm URLs and write image-sitemap.xml.
   eleventyConfig.on("eleventy.after", async ({ directories }) => {
@@ -367,7 +387,7 @@ export default function (eleventyConfig) {
   );
 
   return {
-    dir: { input: "src", output: "_site", data: "_data" },
+    dir: { input: "src", output: process.env.SITE_DIR || "_site", data: "_data" },
     markdownTemplateEngine: "njk",
     htmlTemplateEngine: "njk",
   };

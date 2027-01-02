@@ -1,11 +1,11 @@
 OSPREY -> WebAssembly  ::  language tour
 ======================================
 effects  same logic, two worlds
-  World A (real, stateful handler):
+  World A (real ledger):
     money open account
     money deposit 100  -> balance 100
     money withdraw 40  -> balance 60
-  World B (mock, frozen ledger):
+  World B (mock ledger):
     test  [dry-run] open account
     test  [dry-run] deposit 100  -> balance 0
     test  [dry-run] withdraw 40  -> balance 0

@@ -32,9 +32,9 @@ Serve the Express README example as a native binary, then measure it against Exp
 
 {% videoCard "express-typescript", "/docs/tutorials/express-typescript/" %}
 
-## Test real code with fake services
+## Testing in Osprey
 
-Test a checkout without a bank: stub and spy handlers answer its payments, a one-character bug fails the spy, then one case by name and line coverage.
+Write tests with `test` and `expect`, run them in VS Code or with `osprey test`, measure line coverage, and isolate external services with effect handlers when you have to.
 
 {% videoCard "testing", "/docs/testing/" %}
 

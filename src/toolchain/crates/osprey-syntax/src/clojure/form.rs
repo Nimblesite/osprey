@@ -2,11 +2,17 @@
 //! Implements [FLAVOR-CLOJURE-CST].
 use osprey_ast::Position;
 
-/// One form with the place it was read at.
-#[derive(Debug, Clone, PartialEq)]
+/// One form with the place it was read at. Two are equal when they are written alike, wherever they stand.
+#[derive(Debug, Clone)]
 pub(super) struct Form {
     pub(super) shape: Shape,
     pub(super) pos: Position,
+}
+
+impl PartialEq for Form {
+    fn eq(&self, other: &Self) -> bool {
+        self.shape == other.shape
+    }
 }
 
 /// What a form is.

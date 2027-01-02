@@ -538,14 +538,10 @@ _test_profiler:
 # `osprey`. vscode-test runs with V8 coverage; c8 merges the profiles into
 # coverage/coverage-summary.json.
 #
-# `_vsix_bundle` is a prerequisite because staging PATH is NOT enough:
-# `resolveServerCommand` prefers the extension's BUNDLED compiler
-# (bin/<os>-<arch>/osprey) over PATH, so a bundle left behind by an earlier
-# build silently shadows the one under test. That is a local-only trap — CI
-# checks out a tree with no bin/ and falls through to PATH — which makes it
-# exactly the kind of failure a developer cannot reproduce from a green CI run.
-# Restaging keeps `make test` honest about which compiler it just tested.
-# CI consumes the exact stage-1 bundle; public `make test` builds it first.
+# PATH is not enough: `resolveServerCommand` prefers the extension's bundled compiler (bin/<os>-<arch>/osprey), so a
+# bundle left by an earlier build shadows the one under test. `make test` restages it first; CI takes stage 1's bundle.
+# A Mac runs the same recipe in the Linux container, so no test window opens on its screen [CI-LINUX-HEADLESS].
+ifneq ($(UNAME_S),Darwin)
 _test_vscode_extension: _vsix_abi _vsix_verify _checkout_examples $(EXT_NODE_DEPS)
 	bash scripts/ci/downstream.sh --checkout-only osprey-native
 	@echo "==> [vscode-extension] staging osprey as 'osprey' for LSP integration..."
@@ -563,6 +559,9 @@ _test_vscode_extension: _vsix_abi _vsix_verify _checkout_examples $(EXT_NODE_DEP
 	@echo "==> [vscode-extension] testing the installed VSIX and its bundled compiler..."
 	$(MAKE) _vsix_package
 	cd $(EXT_DIR) && set -o pipefail && DONT_PROMPT_WSL_INSTALL=1 npm run test:vsix 2>&1 | tee -a test.log
+else
+_test_vscode_extension: _vsix_headless
+endif
 
 # Gates EVERY metric the summary reports, not lines alone. Lines-only was the
 # dishonest half of this gate: branches and functions were measured, printed by

@@ -46,6 +46,13 @@ downstream:
 canaries: build downstream
 	$(MAKE) _canaries
 
+## vsix-headless: The whole VS Code suite, the installed VSIX included, in a Linux container on a virtual screen: no window
+##      opens here. Needs a running Docker. It tests HEAD with the changes to tracked files. OSPREY_TEST_GREP=<regex>
+##      narrows the first suite. Expect "passing" twice and no "failing". `make test` and `make preflight` use it on a Mac.
+.PHONY: vsix-headless
+vsix-headless:
+	$(MAKE) _vsix_headless
+
 ## split-canaries: The split repositories' own suites, from each one's main, under GC and ARC against this
 ##                 compiler: every osprey-ai package and port but Qwen, flosprey's golden suites, every
 ##                 osprey-examples check (the AST map against this checkout's ast.td) and the package manager's
@@ -180,10 +187,14 @@ media:
 ##                  in FERROUI_BROWSER_HOME. Writes src/osprey/examples/wasm/build/ferroui/ and the ABI table beside it.
 ferroui-browser: _ferroui-browser
 
-## website: Clean, build and serve the website at http://localhost:8080 (WEBSITE_PORT=<n> to change; Ctrl-C stops it).
+## website: Clean, build the website's pages and serve them at http://localhost:8080 replacing one already running (WEBSITE_PORT=<n> to change; Ctrl-C stops it).
+##          Compiles the playground's files only when one is missing; refresh them with `make -C src/toolchain/website wasm-site`.
 WEBSITE_PORT ?= 8080
+WEBSITE_WASM = $(addprefix src/osprey/examples/wasm/build/,osprey-browser.wasm osprey_runtime_wasm_arc.wasm)
 .PHONY: website
 website: media $(WEBSITE_NODE_DEPS)
+	@pkill -f 'tests/serve[.]cjs $(WEBSITE_PORT)$$' || true
+	@for file in $(WEBSITE_WASM); do test -s $$file || { echo "==> $$file is missing: building the playground"; exec $(MAKE) -C src/toolchain/website wasm-site; }; done
 	cd src/toolchain/website && npm run clean && npm run build && node tests/serve.cjs $(WEBSITE_PORT)
 
 ## clean: Remove all build artifacts
@@ -234,6 +245,7 @@ _ci-contracts:
 # them, so a compiler that this change breaks can't hide a violation. The planted violations come first.
 # A compiler links the runtime of the checkout it runs in, so a built runtime needs the compiler that was built with it.
 RULES_OSPREY ?= $(if $(and $(wildcard $(BIN)),$(wildcard src/toolchain/compiler/bin/libfiber_runtime_gc.a)),$(abspath $(BIN)),$(firstword $(shell command -v osprey-release || command -v osprey) $(abspath $(BIN))))
+_repo-rules: export PATH := $(GNU_PATH_PREFIX)$(PATH)
 .PHONY: _repo-rules _code-rules _code_rules_tool _rules-base
 _repo-rules: _rules-base
 	OSPREY_BIN="$(RULES_OSPREY)" "$(RULES_OSPREY)" scripts/ci/repo-rules-test.py --run --quiet | tee target/repo-rules-test.log | tail -n 60; tail -1 target/repo-rules-test.log | grep -q ', 0 failed$$'

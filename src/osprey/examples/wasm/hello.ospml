@@ -1,0 +1,66 @@
+// A tour of Osprey: effects, union types, pipelines, lists and maps. Press Run, then change a line and run it again.
+effect Console
+    emit : string => Unit
+
+effect Ledger
+    post : int => int
+
+// The account asks. Each handler below gives its own answer.
+account () =
+    perform Console.emit "open account"
+    afterDeposit = perform Ledger.post 100
+    perform Console.emit "deposit 100  -> balance ${afterDeposit}"
+    afterDraw = perform Ledger.post (0 - 40)
+    perform Console.emit "withdraw 40  -> balance ${afterDraw}"
+    afterDraw
+
+realWorld () =
+    mut balance = 0
+    handle Console
+        emit line => print "    money ${line}"
+    handle Ledger
+        post amount =>
+            balance := balance + amount
+            balance
+    account ()
+
+dryRun () =
+    handle Console
+        emit line => print "    test  [dry-run] ${line}"
+    handle Ledger
+        post _amount => 0
+    account ()
+
+type Tier = Epic | Solid | Starter
+
+tier score =
+    match score >= 200
+        true => Epic
+        false =>
+            match score >= 50
+                true => Solid
+                false => Starter
+
+badge t =
+    match t
+        Epic => "EPIC"
+        Solid => "SOLID"
+        Starter => "STARTER"
+
+// The sum of the squares of the even numbers below n.
+even x = (x % 2) == 0
+sq x = x * x
+crunch n = range (1, n) |> filter even |> map sq |> fold (0, \(a, b) => a + b)
+
+report () =
+    nums = [3, 1, 4, 1]
+    scores = mapSet (mapSet (mapSet (Map (), "epic", 240), "solid", 80), "starter", 5)
+    crunched = crunch 40
+    who = "Osprey" + " on " + "WebAssembly"
+    print "OSPREY -> WebAssembly  ::  language tour\n======================================\neffects  same logic, two worlds\n  World A (real ledger):"
+    real = realWorld ()
+    print "  World B (mock ledger):"
+    mock = dryRun ()
+    "  -> realWorld returned ${real}, dryRun returned ${mock}\n--------------------------------------\npipeline  sum even^2 in [1,40) = ${crunched}  ${badge (tier crunched)}\nlist      len ${listLength nums}, contains 4 = ${listContains (nums, 4)}, contains 9 = ${listContains (nums, 9)}\nmap       size ${mapLength scores}, has epic = ${mapContains (scores, "epic")}\ntiers     ${badge (tier 240)} / ${badge (tier 80)} / ${badge (tier 5)}\n--------------------------------------\nwasm width fixes\n  ${who}\n  length = ${length who}\n  2 * 1500000000 = ${2 * 1500000000}"
+
+print (try (report ()) ?: "arithmetic fault")

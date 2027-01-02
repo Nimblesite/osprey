@@ -5,7 +5,7 @@
 // sitemap, and honours the ?t= deep links its key moments point at.
 const fs = require("node:fs");
 const path = require("node:path");
-const { test, expect, SITE, builtPages, expectVideoPlays } = require("./helpers");
+const { test, expect, expectRedirect, SITE, builtPages, expectVideoPlays } = require("./helpers");
 const ORIGIN = "https://www.ospreylang.dev";
 const WATCH = "/docs/tutorials/chromecast-from-mac/";
 /** Every watch page, each with its own video. */
@@ -122,8 +122,16 @@ test("every film is a tutorial or an introduction, and every tutorial runs four 
   }
 });
 
+// No page there: an address that was live before only sends its readers on ([WEBSITE-REDIRECTS]).
+async function expectNoTutorialPage(request, id) {
+  const redirects = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../src/_data/redirects.json"), "utf8"));
+  const moved = redirects.find(({ from }) => from === `/docs/tutorials/${id}/`);
+  if (moved) expect(await expectRedirect(request, moved.from, moved.to), id).not.toMatch(/data-video|<video/);
+  else expect(fs.existsSync(path.join(SITE, "docs/tutorials", id)), id).toBe(false);
+}
+
 // Implements [DOC-TUTORIAL-VIDEO-KIND]: an introduction film is not a tutorial.
-test("the tutorials section lists no introduction film", async ({ page }) => {
+test("the tutorials section lists no introduction film", async ({ page, request }) => {
   const videos = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../src/_data/videos.json"), "utf8"));
   const intros = Object.entries(videos).filter(([id, v]) => !id.startsWith("_") && v.kind === "intro").map(([id]) => id);
   expect(intros).toContain("agent-native");
@@ -131,10 +139,10 @@ test("the tutorials section lists no introduction film", async ({ page }) => {
   for (const id of intros) {
     await expect(page.locator(`a.video-card[href="/docs/tutorials/${id}/"]`)).toHaveCount(0);
     await expect(page.locator(`[data-video="${id}"]`)).toHaveCount(0);
-    expect(fs.existsSync(path.join(SITE, "docs/tutorials", id))).toBe(false);
+    await expectNoTutorialPage(request, id);
   }
-  // Osprey Native's film plays on its product page, embedded, with no watch page here ([REPO-SPLIT]).
-  expect(read("docs/apps/index.html")).toContain('data-video="agent-native"');
+  // Osprey Native's film plays on the examples page, embedded, with no watch page here ([REPO-SPLIT]).
+  expect(read("docs/examples/index.html")).toContain('data-video="agent-native"');
   expect(read("docs/osprey-native/agent/index.html")).toContain('<meta http-equiv="refresh" content="0; url=https://ospreynative.dev/docs/">');
   expect(read("docs/osprey-native/agent/index.html")).not.toContain("data-video");
   // [DOC-TUTORIAL-VIDEO-FINISHED]: an unfinished feature's film stays on its own feature page.
@@ -152,7 +160,7 @@ test("no film is orphaned", () => {
   for (const id of ids) expect(html, `${id} plays nowhere`).toContain(`data-video="${id}"`);
   const files = fs.readdirSync(path.resolve(__dirname, "../src/assets/videos")).filter((file) => file.endsWith(".mp4"));
   for (const file of files) expect(html, `${file} plays nowhere`).toContain(`/assets/videos/${file}`);
-  for (const [film, page] of [["agent-native", "docs/apps/index.html"], ["prism-daw", "docs/apps/index.html"], ["light-orchestra", "docs/apps/index.html"], ["package-manager", "docs/package-manager/index.html"], ["prism-daw-editing", "docs/proofs/formal-verification/index.html"]]) {
+  for (const [film, page] of [["agent-native", "docs/examples/index.html"], ["prism-daw", "blog/2026-11-24-synth-prism-proven-dsp/index.html"], ["light-orchestra", "docs/examples/index.html"], ["package-manager", "docs/package-manager/index.html"], ["prism-daw-editing", "docs/proofs/formal-verification/index.html"]]) {
     expect(read(page), `${film} on ${page}`).toContain(`data-video="${film}"`);
   }
 });
@@ -181,6 +189,9 @@ for (const width of [390, 1440]) {
   test(`homepage overview plays with captions and sound at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/");
+    await captureHomepage(page, width);
+    await page.getByRole("link", { name: "Typed algebraic effects", exact: true }).click();
+    await expect(page).toHaveURL(/\/docs\/effects\/$/);
     const player = page.locator("#overview-video");
     await player.scrollIntoViewIfNeeded();
     await expect(player).toBeVisible();
@@ -188,7 +199,7 @@ for (const width of [390, 1440]) {
     await expectVideoPlays(player, { minAdvance: 0.25, label: `homepage video (${width}px)` });
     expect(await player.evaluate((video) => video.muted)).toBe(false);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await captureHomepage(page, width);
+    await expect(page.locator("article")).toContainText("Files.write");
   });
 }
 
@@ -197,7 +208,7 @@ for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/");
     await expect(page.locator(".home > section").nth(1)).toHaveId("showcase");
-    await page.locator(".hero").getByRole("link", { name: "Watch the showcase" }).click();
+    await page.goto("/#showcase");
     const player = page.locator("#showcase #showcase-video");
     await expect(player).toBeInViewport();
     await player.scrollIntoViewIfNeeded();
@@ -213,12 +224,15 @@ for (const width of [390, 1440]) {
 
 test("homepage build panel shows a real Proof Workbench frame with a kernel-checked theorem", async ({ page }) => {
   await page.goto("/");
-  const shot = page.locator('#build img[src="/assets/images/guides/proof-workbench-commutativity.png"]');
+  await expect(page.locator("#build code.language-python")).toHaveCount(0);
+  await page.locator("footer").getByRole("link", { name: "Proofs and Mathematics" }).click();
+  await page.locator('article a[href^="/docs/proofs/formal-verification/"]').first().click();
+  await expect(page).toHaveURL(/\/docs\/proofs\/formal-verification\//);
+  const shot = page.locator('article img[src="/assets/images/guides/proof-workbench-commutativity.png"]');
   await shot.scrollIntoViewIfNeeded();
   await expect(shot).toBeVisible();
   await expect(shot).toHaveAttribute("alt", /Proof Workbench.*p ∧ q → q ∧ p.*Osprey kernel/);
   expect(await shot.evaluate(async (img) => { await img.decode(); return img.naturalWidth; })).toBe(1356);
-  await expect(page.locator("#build code.language-python")).toHaveCount(0);
 });
 
 
@@ -239,6 +253,17 @@ test("proof learning paths pair all six topics and keep current port evidence se
   await expect(page.locator("main")).toContainText("525 successful root checks");
 });
 
+async function expectFocusRing(page, link) {
+  const type = () => link.evaluate((el) => [getComputedStyle(el).fontFamily, getComputedStyle(el).fontSize, el.offsetWidth, el.offsetHeight]);
+  const resting = await type();
+  await link.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(link).toBeFocused();
+  await expect(link).toHaveCSS("outline-style", "solid");
+  expect(await type(), "keyboard focus adds a ring and changes nothing else").toEqual(resting);
+}
+
 for (const { id } of proofVideos) test(`proof film ${id} plays with real media, captions and chapters`, async ({ page }) => {
   await page.goto(proofWatch(id));
   const player = page.locator("figure.video video");
@@ -251,15 +276,10 @@ for (const { id } of proofVideos) test(`proof film ${id} plays with real media, 
   await expect.poll(() => player.evaluate(video => video.textTracks[0].cues?.length ?? 0)).toBeGreaterThan(0);
   await expect(page.locator(".video-chapters a").first()).toBeVisible();
   await expect(page.locator(".video-transcript li").first()).toBeVisible();
+  // A playing video hides its controls after a while, and Tab then goes into it instead of past it.
+  await player.evaluate(video => video.pause());
   for (const link of [page.locator(".video-chapters a").first(), page.locator(".video-transcript a").first()]) {
-    const type = () => link.evaluate((el) => [getComputedStyle(el).fontFamily, getComputedStyle(el).fontSize, el.offsetWidth, el.offsetHeight]);
-    const resting = await type();
-    await link.focus();
-    await page.keyboard.press("Shift+Tab");
-    await page.keyboard.press("Tab");
-    await expect(link).toBeFocused();
-    await expect(link).toHaveCSS("outline-style", "solid");
-    expect(await type(), "keyboard focus adds a ring and changes nothing else").toEqual(resting);
+    await expectFocusRing(page, link);
   }
 });
 
@@ -423,4 +443,43 @@ test("find the error handling film on a phone and run all three badge policies",
   const preview = await code("effect Badge");
   expect(await run(preview, "preview")).toBe("Hello, Guest!\nHello, Ada!\n");
   expect(await run(preview.replace('resume("Guest")', 'resume("Visitor")'), "edit")).toBe("Hello, Visitor!\nHello, Ada!\n");
+});
+
+async function checkTestingScreens(page) {
+  await expect(page.locator("article h1")).toHaveText("Testing in Osprey");
+  const beforeVideo = await page.locator("article").evaluate((article) => {
+    const range = document.createRange();
+    range.setStart(article, 0);
+    range.setEndBefore(article.querySelector("figure.video"));
+    return range.toString();
+  });
+  for (const heading of ["Write your first tests", "Try tests in the Playground", "Test Explorer in VS Code", "When fakes are a necessary evil"]) {
+    expect(beforeVideo, heading).toContain(heading);
+  }
+  const shots = page.locator('.prose figure img[src*="/guides/testing-vscode-"]');
+  await expect(shots).toHaveCount(3);
+  for (const shot of await shots.all()) {
+    await shot.scrollIntoViewIfNeeded();
+    await expect.poll(() => shot.evaluate((img) => img.naturalWidth)).toBe(1440);
+  }
+}
+
+test("Testing guide runs the shipping tests in both flavors and the Playground before the checkout video", async ({ page }, testInfo) => {
+  const { runOsprey } = require("./helpers");
+  await page.goto("/docs/testing/");
+  await checkTestingScreens(page);
+  const blocks = (await page.locator(".prose pre code").allTextContents()).map(block => block.trim());
+  for (const [index, extension] of ["osp", "ospml"].entries()) {
+    const file = testInfo.outputPath("shipping.test." + extension);
+    fs.writeFileSync(file, blocks[index] + "\n");
+    const output = runOsprey(["test", file]).trim().split("\n");
+    expect(output[0]).toContain("# file:");
+    expect(blocks).toContain(output.slice(1).join("\n"));
+  }
+  const playgroundHref = await page.locator('article a[href^="/playground/#osp/"]').first().getAttribute("href");
+  expect(playgroundHref).toContain("shippingCents");
+  await page.goto(playgroundHref);
+  await expect(page.locator("#banner")).toHaveText("Compiler ready in your browser. Press Run.", { timeout: 45_000 });
+  await page.locator("#btn-run").click();
+  await expect(page.locator("#output-text")).toContainText("# tests=3 passed=3 failed=0 skipped=0", { timeout: 30_000 });
 });

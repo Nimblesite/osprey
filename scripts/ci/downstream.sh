@@ -29,22 +29,28 @@ if [ "$(uname -s)-$(uname -m)" = Linux-aarch64 ]; then
     chmod +x "$x64/uname"
 fi
 lay_packages() { PATH="${x64:+$x64:}$PATH" bash "$1/scripts/osprey-packages.sh"; }
+clone_main() {
+    rm -rf "$2"
+    git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=45 clone --quiet --depth 1 --branch main "https://github.com/Nimblesite/$1.git" "$2"
+}
+# GitHub or the network can be away for a moment.
+attempt_thrice() {
+    local what=$1 attempt
+    shift
+    for attempt in 1 2 3; do
+        "$@" && return
+        [ "$attempt" -eq 3 ] || sleep 5
+    done
+    echo "downstream: failed to $what after 3 attempts" >&2
+    return 1
+}
 [ "$#" -gt 0 ] || set -- osprey-native osprey-packages perception
 for name in "$@"; do
     dir="$root/target/downstream/$name"
     if [ ! -e "$dir/.git" ]; then
-        ok=false
-        for attempt in 1 2 3; do
-            rm -rf "$dir"
-            if git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=45 clone --quiet --depth 1 --branch main "https://github.com/Nimblesite/$name.git" "$dir"; then
-                ok=true
-                break
-            fi
-            [ "$attempt" -lt 3 ] && sleep 5
-        done
-        "$ok" || { echo "downstream: failed to clone $name after 3 attempts" >&2; exit 1; }
+        attempt_thrice "clone $name" clone_main "$name" "$dir"
     elif [ -z "${CI:-}" ]; then
-        git -C "$dir" fetch --quiet --depth 1 origin main
+        attempt_thrice "fetch $name" git -C "$dir" fetch --quiet --depth 1 origin main
         git -C "$dir" reset --quiet --hard FETCH_HEAD
     fi
     if "$checkout_only"; then

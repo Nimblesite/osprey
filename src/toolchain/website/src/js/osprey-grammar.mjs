@@ -1,8 +1,4 @@
-// The Osprey Prism grammar, in ONE place. Both consumers import it: the
-// Eleventy build (eleventy.config.mjs) highlights every `.osp` snippet on the
-// site with it at build time, and the /wasm/ studio page highlights the source
-// it runs with it in the browser. Two copies drifted into two colour schemes
-// for the same language, so the token palette lives here instead.
+// The Osprey Prism grammar, in one place: the Eleventy build (eleventy.config.mjs) highlights every `.osp` snippet with it.
 export const ospreyGrammar = {
   comment: [
     { pattern: /(^|[^\\])\/\*[\s\S]*?(?:\*\/|$)/, lookbehind: true },

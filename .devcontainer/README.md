@@ -19,6 +19,14 @@ make preflight ONLY='test-corpus|analyse'
 
 `make preflight` reads the workflows and runs CI's Linux checks, printing a PASS/FAIL/SKIP table. macOS and Windows checks are skipped. The branch-protection check and the website's releases page read the GitHub API: set `GH_TOKEN` on the host before opening the container, or run `gh auth login` inside it.
 
+## Run the VS Code suite from a Mac, with no window
+
+```sh
+make vsix-headless
+```
+
+The `headless` stage of [Dockerfile](Dockerfile) holds only what that suite needs. The target builds it, copies the checkout in, builds the Linux compiler and the VSIX, and runs the suite on a virtual screen. Any running Docker will do; the dev container need not be open. `make test` and `make preflight` use it on a Mac.
+
 ## Change a tool
 
 [install-tools.sh](../scripts/ci/install-tools.sh) and [install-playwright.sh](../scripts/ci/install-playwright.sh) install the tools for both the CI jobs and [the image](Dockerfile), so a version changes in one place. Node and Rust come from actions in CI, so the image names their versions too; [devcontainer.test.mjs](../scripts/ci/devcontainer.test.mjs) fails a pull request where the two differ or where a job installs a tool any other way.

@@ -127,7 +127,7 @@ fn half_of_a_character_is_refused_and_a_sequence_keeps_it_whole() -> Result<()> 
 /// program that has none ([FLAVOR-CLOJURE-RUNTIME], [TYPE-WARNINGS-BUNDLED]).
 #[test]
 fn an_example_builds_without_a_warning() -> Result<()> {
-    for example in programs(EXAMPLES)? {
+    for example in [programs(EXAMPLES)?, programs(TESTS)?].concat() {
         let output = compiles(&example, &["--check", "--warnings-as-errors"], "gc")?;
         let said = String::from_utf8_lossy(&output.stderr);
         assert!(output.status.success(), "{}: {said}", example.display());

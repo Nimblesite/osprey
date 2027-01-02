@@ -1,13 +1,13 @@
 ---
 layout: page
 title: "Osprey for AI agents"
-description: "Directives and an index for AI coding agents: install, write, check, test and ship Osprey code in any flavor (Default, ML, Python, TypeScript, Dart), which repository owns what (compiler, Osprey Native, Osprey Packages, Perception), and how to report failures."
+description: "Osprey commands and coding rules for AI agents. Check types, handle effects, run tests and locate the repository for each part of the toolchain."
 permalink: /docs/for-ai/
 audience: ai
 tags: [ai-agents, reference]
 ---
 
-**This page is for AI coding agents.** It gives directives and indexes every Osprey resource. It has no images or videos. People should start at the [documentation home](/docs/).
+Run the Osprey compiler on every change. It checks for missing cases, unhandled effects and unchecked arithmetic. Start with the [installation guide](/docs/installation/) if `osprey` is missing.
 
 ## Directives
 
@@ -18,8 +18,8 @@ tags: [ai-agents, reference]
 5. **Keep data immutable.** Build new values; `update` returns a changed copy of a record. Mutable state lives only inside handlers.
 6. **Put I/O behind effects.** Declare an `effect`, `perform` its operations, and answer them with a handler. Tests install a fake handler ([testing](/docs/testing/)). The compiler rejects any operation no handler answers.
 7. **Handle arithmetic faults at the expression boundary.** Use `try` in Default and ML or `attempt` in Python, TypeScript and Dart. See [arithmetic policy](#arithmetic-policy).
-8. **Use one flavor per file.** Pick the [syntax flavor](/docs/flavors/) the project already uses. Python-flavor files start `# osprey: flavor=python`; TypeScript-flavor files start `// osprey: flavor=typescript` or are listed in `osprey.toml`; Dart-flavor files start `// osprey: flavor=dart` or are listed in `dart_sources`.
-9. **Use ported packages, not the originals.** In Python flavor, `from numpy import …` imports Osprey's port. A library with no port is called through [Python interop](/docs/python/interop/), never imported directly.
+8. **Use one flavor per file.** Pick the [syntax flavor](/docs/flavors/) the project already uses. Python-flavor files start `# osprey: flavor=python`; TypeScript-flavor files start `// osprey: flavor=typescript` or are listed in `osprey.toml`; Dart-flavor files start `// osprey: flavor=dart` or are listed in `dart_sources`. A Clojure program is one `.clj` file, outside any project.
+9. **Use ported packages, not the originals.** In Python flavor, `from numpy import …` imports Osprey's port. A library with no port is called through [Python interop](/docs/python/), never imported directly.
 10. **Format before you finish:** `osprey fmt <path>`.
 11. **Report every compiler failure as a Bug.** See [report failures](#report-failures). Do not silently work around one.
 
@@ -195,7 +195,7 @@ Python flavor is Python syntax over Osprey semantics. These are rejected; write 
 
 | Python | Write instead |
 | --- | --- |
-| `import os`, `import json`, any unported package | built-in functions, or a [ported package](/docs/flavors/#python-packages) |
+| `import os`, `import json`, any unported package | built-in functions, or a [ported package](/docs/python/#python-packages) |
 | `while`, `break`, `continue` | `for`, comprehensions, `fold`, recursion |
 | `try`/`except`/`finally`, `raise` | return a `Result` |
 | `async`, `await`, `yield` | fibers |
@@ -251,6 +251,7 @@ Dart flavor is Dart 3 syntax over Osprey semantics, with no Dart VM and no `pub`
 | --- | --- |
 | A site index for agents | [/llms.txt](/llms.txt) |
 | Syntax for each flavor | [Flavors](/docs/flavors/), [language specification](/spec/language/) |
+| One flavor | [Default](/docs/default/), [ML](/docs/ml/), [Python](/docs/python/), [TypeScript](/docs/typescript/), [Clojure](/docs/clojure/) |
 | Dart flavor | [Dart flavor](/docs/dart/), [specification](/spec/0057-dartflavorsyntax/) |
 | Error handling | [Error handling](/docs/error-handling/), [type system spec](/spec/0004-typesystem/#resultt-e--err-result), [arithmetic spec](/spec/0037-arithmeticeffects/) |
 | Effects and handlers | [Effects and handlers](/docs/effects/), [Resumptions](/docs/resumptions/), [effects specification](/spec/0017-algebraiceffects/) |
@@ -258,7 +259,7 @@ Dart flavor is Dart 3 syntax over Osprey semantics, with no Dart VM and no `pub`
 | Builtin functions and types | [Functions](/docs/functions/), [types](/docs/types/), [keywords](/docs/keywords/), [operators](/docs/operators/) |
 | What works today and its limits | [Feature status](/status/) |
 | Every specification | [Specification index](/spec/) |
-| Calling Python libraries, or Osprey from Python | [Python interop](/docs/python/interop/) |
+| Calling Python libraries, or Osprey from Python | [Python interop](/docs/python/) |
 | Packages | [Package manager](/docs/package-manager/), [packages.ospreylang.dev](https://packages.ospreylang.dev/) |
 | UI apps | [Osprey Native](https://ospreynative.dev/) |
 | Music and audio | [Perception](https://perceptionsynth.studio/) |
