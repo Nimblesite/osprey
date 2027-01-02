@@ -35,19 +35,27 @@ const RUNS = path.resolve(__dirname, "../../benchmarks/results/runs");
 const benchmarkRuns = Object.fromEntries(fs.readdirSync(RUNS).map((file) => [path.basename(file, ".json"), JSON.parse(fs.readFileSync(path.join(RUNS, file), "utf8"))]));
 const benchmarks = benchmarkRuns["2026-12-26-intel-xeon-processor-2-10ghz-4-cores-virtual-machine"];
 
-// [BENCH-BY-MACHINE] Each language's newest quiet run on a CPU, unless a run there measured over twice as many programs.
+// [BENCH-BY-MACHINE] Each language's newest quiet run on a CPU, unless a run there measured over twice as many programs;
+// a busy run only for a language with no quiet one. Another run gives a program that the column's run lacks.
 const sizeOf = (run, lang) => Object.values(run.cases).filter((cells) => cells[lang]?.status === "ok").length;
 const measuredIn = (run) => [...new Set(Object.values(run.cases).flatMap((cells) => Object.keys(cells)))].filter((l) => sizeOf(run, l));
-const quiet = Object.entries(benchmarkRuns).filter(([, run]) => !run.busy).sort(([a], [b]) => (a < b ? 1 : -1)).map(([, run]) => run);
-const machines = Object.fromEntries([...new Set(quiet.map((run) => run.cpu))].map((cpu) => {
-  const runs = quiet.filter((run) => run.cpu === cpu);
-  const columns = Object.fromEntries([...new Set(runs.flatMap(measuredIn))].map((lang) =>
-    [lang, runs.find((run) => sizeOf(run, lang) * 2 >= Math.max(...runs.map((other) => sizeOf(other, lang))))]));
-  return [cpu, { cpu, columns, runs: runs.filter((run) => Object.values(columns).includes(run)) }];
+const newestFirst = Object.entries(benchmarkRuns).sort(([a], [b]) => (a < b ? 1 : -1)).map(([, run]) => run);
+const measures = (run, name, lang) => run.cases[name]?.[lang]?.status === "ok";
+function sourcesOf(runs, lang) {
+  const all = runs.filter((run) => sizeOf(run, lang)), quiet = all.filter((run) => !run.busy), pool = quiet.length ? quiet : all;
+  const main = pool.find((run) => sizeOf(run, lang) * 2 >= Math.max(...pool.map((other) => sizeOf(other, lang))));
+  const ordered = lang.startsWith("osprey") ? [main] : [main, ...pool.filter((run) => run !== main)];
+  return ordered.filter((run, i) => i === 0 || Object.keys(run.cases).some((name) => measures(run, name, lang) && !ordered.slice(0, i).some((one) => measures(one, name, lang))));
+}
+const machines = Object.fromEntries([...new Set(newestFirst.map((run) => run.cpu))].map((cpu) => {
+  const runs = newestFirst.filter((run) => run.cpu === cpu);
+  const sources = Object.fromEntries([...new Set(runs.flatMap(measuredIn))].map((lang) => [lang, sourcesOf(runs, lang)]));
+  const columns = Object.fromEntries(Object.entries(sources).map(([lang, [main]]) => [lang, main]));
+  return [cpu, { cpu, columns, sources, runs: runs.filter((run) => Object.values(sources).flat().includes(run)) }];
 }));
 const shownFirst = machines[benchmarks.cpu];
-const figureOn = (machine, program, lang) => machine.columns[lang]?.cases[program]?.[lang];
-const programsOn = (machine) => [...new Set(Object.entries(machine.columns).flatMap(([lang, run]) => Object.keys(run.cases).filter((name) => run.cases[name][lang])))];
+const figureOn = (machine, program, lang) => machine.sources[lang]?.find((run) => run.cases[program]?.[lang])?.cases[program][lang];
+const programsOn = (machine) => [...new Set(Object.entries(machine.sources).flatMap(([lang, runs]) => runs.flatMap((run) => Object.keys(run.cases).filter((name) => run.cases[name][lang]))))];
 
 // Languages with programs but no run yet: an empty column on each machine that compares languages, until a run measures them.
 const nativeOn = (machine) => Object.keys(machine.columns).filter((l) => !l.endsWith("wasm"));
@@ -98,7 +106,7 @@ async function expectVersions(table, machine) {
   const names = [...columns, ...rows], waiting = names.some((name) => name.includes("(wasm)")) ? [] : waitingOn(machine);
   expect(names.filter((name) => name.endsWith(NO_FIGURE)), "only languages that no machine measured lack a version").toEqual(waiting.map((label) => label + NO_FIGURE));
   for (const label of waiting) await expectNoFigures(table, label);
-  for (const name of names.filter((one) => !one.endsWith(NO_FIGURE))) expect(machine.runs.some((run) => Object.values(run.tools).some((version) => name.endsWith(version))), `${name} names its version`).toBe(true);
+  for (const name of names.filter((one) => !one.endsWith(NO_FIGURE))) expect(machine.runs.some((run) => Object.values(run.tools).some((version) => name.endsWith(version + (run.busy ? ", busy machine" : "")))), `${name} names its version`).toBe(true);
 }
 
 for (const width of [1200, 1280, 1440, 1680, 1920]) {
@@ -215,13 +223,25 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 
   });
 }
 
+// Every comparison language that the Apple M4 Max has run has a figure for every program it ran.
+test("the Apple M4 Max shows every recorded language, and says which run was on a busy machine", async ({ page }) => {
+  await page.goto("/benchmarks/");
+  await page.getByRole("combobox", { name: "Machine" }).selectOption("apple-m4-max");
+  await page.getByRole("tab", { name: "Time" }).click();
+  const table = page.getByRole("tabpanel").locator("table:visible");
+  const figures = await table.evaluate((t) => Object.fromEntries([...t.querySelectorAll("th.num")].map((th) =>
+    [th.firstChild.textContent, [...t.querySelectorAll("tbody tr")].filter((tr) => /\d/.test(tr.cells[th.cellIndex].textContent)).length])));
+  for (const label of ["Osprey (ARC)", "Rust", "C", "C# (AOT)", "Dart (AOT)", "TypeScript", "Codon", "OCaml", "Haskell"]) expect(figures[label], label).toBe(24);
+  await expect(table.locator("th", { hasText: "Codon" })).toContainText("busy machine");
+});
+
 test("Python interop guide's Codon comparison matches the recorded benchmark results", async ({ page }) => {
   const results = benchmarks;
   const ratios = Object.values(results.cases).filter((c) => c.codon?.status === "ok" && c["osprey-arc"]?.status === "ok")
     .map((c) => c["osprey-arc"].mean / c.codon.mean);
   const geomean = Math.exp(ratios.reduce((sum, r) => sum + Math.log(r), 0) / ratios.length).toFixed(2);
   const slower = ratios.filter((r) => r >= 1);
-  await page.goto("/docs/python/interop/");
+  await page.goto("/docs/python/");
   await expect(page.locator(".prose li", { hasText: "Linux and macOS today; Windows coming soon." })).toHaveCount(1);
   await expect(page.locator(".prose li", { hasText: "library.keep(obj)" })).toContainText("never cross this bridge");
   const section = page.locator(".prose p", { hasText: "Codon" });

@@ -131,17 +131,21 @@ def _summary_row(data: Data, cases: list[str], columns: list[str], lang: str, ma
 
 
 def version_line(lang: str, machine: dict) -> str:
-    waiting = "" if lang in machine["columns"] else " none"
-    return f'<span class="sd{waiting}">{html.escape(version_of(lang, machine))}</span>'
+    version = version_of(lang, machine)
+    return f'<span class="sd{" none" if "," in version or lang not in machine["columns"] else ""}">{html.escape(version)}</span>'
 
 
 def version_of(lang: str, machine: dict) -> str:
     """The version behind a column, e.g. `GCC 13.3.0`, or `d1e52afa` for Osprey."""
     if lang not in machine["columns"]:
         return "not measured yet"
+    return ", ".join(dict.fromkeys(version_in(run, lang) for run in machine["sources"][lang]))
+
+
+def version_in(run: dict, lang: str) -> str:
     name = tools_of(lang)[0]
-    version = machine["columns"][lang]["tools"][name]
-    return version if name in (LABEL[lang].split(" ")[0], "C compiler") else f"{name} {version}"
+    version = run["tools"][name] + (", busy machine" if run.get("busy") else "")
+    return version if name in (LABEL[lang].split(" ")[0], "C compiler") or version.startswith("version") else f"{name} {version}"
 
 
 def heads(first: str, langs: list[str], machine: dict) -> str:
@@ -302,7 +306,7 @@ def method(machines: dict[str, dict], shown: str) -> str:
     items = [
         "Every table is one machine. Do not compare times from two machines.",
         "Each language shows its latest full run on that machine, so columns can be from different days. Point at a column's name for its day. "
-        "Runs made while the machine was busy are left out.",
+        "A run made while the machine was busy says so, and shows only where there is no quieter one.",
         "Each program must print the right answer. Times include starting the program, not compiling it. ± is the standard deviation.",
         "Averages across programs are geometric means, over the programs that every column in the row ran.",
         "Memory is the highest of three runs.",

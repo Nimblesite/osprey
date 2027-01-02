@@ -77,24 +77,45 @@ def column_runs(runs: list[dict]) -> dict[str, dict]:
             for l in ORDER if any(l in size for size in sizes)}
 
 
+def column_sources(runs: list[dict]) -> dict[str, list[dict]]:
+    """For each language its column's run, then the runs that alone measured one of its programs, which an
+    Osprey column never has: it is one commit. A run made
+    while the machine was busy counts only for a language that no quiet run measured."""
+    quiet = [run for run in runs if not run.get("busy")]
+    columns = {**column_runs(runs), **column_runs(quiet)}
+    return {l: [columns[l], *([] if family(l) == "osprey" else _gap_runs(l, columns[l], runs if columns[l].get("busy") else quiet))]
+            for l in ORDER if l in columns}
+
+
+def _gap_runs(lang: str, main: dict, runs: list[dict]) -> list[dict]:
+    """The newest run for each program that `main` lacks."""
+    measured = lambda run: {n for n, case in run["cases"].items() if case.get(lang, {}).get("status") == "ok"}
+    have, used = measured(main), []
+    for run in runs:
+        if measured(run) - have:
+            used.append(run)
+            have |= measured(run)
+    return used
+
+
 def machine_of(runs: list[dict]) -> dict:
     """One machine's figures: every language from its own run, and the runs they came from, newest first."""
-    columns = column_runs(runs)
+    sources = column_sources(runs)
     cases: Data = {}
-    for lang, run in columns.items():
-        for name, cells in run["cases"].items():
-            if lang in cells:
-                cases.setdefault(name, {})[lang] = cells[lang]
-    return {"cpu": runs[0]["cpu"], "cases": cases, "columns": columns,
-            "runs": [run for run in runs if any(run is used for used in columns.values())]}
+    for lang, used in sources.items():
+        for run in used:
+            for name, cells in run["cases"].items():
+                if lang in cells:
+                    cases.setdefault(name, {}).setdefault(lang, cells[lang])
+    return {"cpu": runs[0]["cpu"], "cases": cases, "columns": {l: used[0] for l, used in sources.items()}, "sources": sources,
+            "runs": [run for run in runs if any(run is one for used in sources.values() for one in used)]}
 
 
 def by_machine(runs: dict[str, dict]) -> dict[str, dict]:
     """`runs` (newest first) joined by CPU. Languages compare when their machine and conditions match, whatever
-    the day, so a run on a machine that was busy with other work is left out. [BENCH-BY-MACHINE]"""
-    quiet = [run for run in runs.values() if not run.get("busy")]
-    return {slug(cpu): machine_of([run for run in quiet if run["cpu"] == cpu])
-            for cpu in dict.fromkeys(run["cpu"] for run in quiet)}
+    the day; a figure from a busy machine says so. [BENCH-BY-MACHINE]"""
+    return {slug(cpu): machine_of([run for run in runs.values() if run["cpu"] == cpu])
+            for cpu in dict.fromkeys(run["cpu"] for run in runs.values())}
 
 
 def read_runs(folder: Path) -> dict[str, dict]:
