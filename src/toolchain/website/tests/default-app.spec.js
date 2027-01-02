@@ -85,22 +85,35 @@ test("the playground opens on Orrery, whose planets move, stop and go where its 
   expectNoProblems(problems);
 });
 
-for (const [width, height] of [[1440, 900], [1280, 620], [1000, 1100], [390, 844]]) {
-  test(`all of Orrery fits a ${width} by ${height} window, and nothing in it scrolls @safari`, async ({ page, isMobile }) => {
-    await page.setViewportSize({ width, height });
-    const { host } = await openOrrery(page);
-    await clickControl(page, host, "Pause");
-    const pane = await page.locator("#ferroui-host").boundingBox();
-    const last = host.getByLabel("Speed").or(host.getByText("30 days a second")).last();
-    const box = await last.boundingBox();
-    expect(box.y + box.height, "the lowest control ends inside the app").toBeLessThanOrEqual(pane.y + pane.height);
-    expect((await host.getByText(DAY).first().boundingBox()).y - pane.y, "the sky keeps its room").toBeGreaterThan(pane.height * 0.3);
-    await page.mouse.move(pane.x + pane.width / 2, pane.y + pane.height / 2);
-    if (!isMobile) await page.mouse.wheel(0, 400);
-    await page.waitForTimeout(300);
-    expect((await last.boundingBox()).y, "a wheel moves nothing").toBe(box.y);
-  });
+/** The lowest control of the app ends inside it, under a sky that keeps its room, and a mouse wheel moves nothing. */
+async function expectFits(page, host, isMobile) {
+  const pane = await page.locator("#ferroui-host").boundingBox();
+  const top = async (place) => (await place.boundingBox()).y;
+  const lowest = host.getByLabel("Speed").or(host.getByText("30 days a second")).last();
+  const bottom = async () => { const box = await lowest.boundingBox(); return pane.y + pane.height - box.y - box.height; };
+  await expect.poll(bottom, { message: "the room under the lowest control" }).toBeGreaterThanOrEqual(0);
+  await expect.poll(bottom, { message: "the controls are at the bottom" }).toBeLessThan(40);
+  expect(await top(host.getByText(DAY).first()) - pane.y, "the sky keeps its room").toBeGreaterThan(pane.height * 0.3);
+  const before = await top(lowest);
+  await page.mouse.move(pane.x + pane.width / 2, pane.y + pane.height / 2);
+  if (!isMobile) await page.mouse.wheel(0, 400);
+  await page.waitForTimeout(300);
+  expect(await top(lowest), "a wheel moves nothing").toBe(before);
 }
+
+test("all of Orrery fits its window at every size, and nothing in it scrolls @safari", async ({ page, isMobile }) => {
+  test.setTimeout(scaledTimeout(90_000));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { host } = await openOrrery(page);
+  await clickControl(page, host, "Pause");
+  for (const [width, height] of [[1440, 900], [1280, 620], [1000, 1100], [390, 844]]) {
+    await test.step(`${width} by ${height}`, async () => {
+      await page.setViewportSize({ width, height });
+      if (width <= 768) await page.getByRole("tab", { name: "App" }).click();
+      await expectFits(page, host, isMobile);
+    });
+  }
+});
 
 test("pressing a planet in the sky follows it @safari", async ({ page }) => {
   test.setTimeout(scaledTimeout(90_000));

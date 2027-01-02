@@ -326,6 +326,7 @@ async function followErrorToCode(page) {
 }
 
 test("a phone gives the code, the output and the app the whole screen in turn @safari", async ({ page }) => {
+  test.setTimeout(scaledTimeout(90_000));
   await page.setViewportSize({ width: 390, height: 664 });
   await page.goto("/playground/");
   await ready(page);

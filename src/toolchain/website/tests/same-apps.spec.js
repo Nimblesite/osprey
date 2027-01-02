@@ -32,13 +32,21 @@ async function printed(page, name, text, place = "#output-text") {
   await expect(page.locator(place), name).toContainText(text, { timeout: scaledTimeout(30_000) });
 }
 
+/** The code on show is where the open app starts: without its `program`, nothing compiles. */
+async function expectStartsIn(page, file, start) {
+  await expectSource(page, start);
+  await typeSource(page, (await editorValue(page)).replace(start, ""));
+  await page.locator("#btn-run").click();
+  await expect(page.locator("#banner")).toHaveText(`Compilation failed for ${file}.`, { timeout: scaledTimeout(60_000) });
+  await expect(page.locator("#output-text")).toContainText("program");
+}
+
 for (const [syntax, { file, own, start }] of Object.entries(SYNTAXES)) {
   test(`${file} opens on Orrery, written in its own syntax, and it runs`, async ({ page }) => {
     test.setTimeout(scaledTimeout(90_000));
     const problems = await openIn(page, syntax);
     await expect(page.locator("#presets button")).toHaveText(SHARED);
     await expectSource(page, own);
-    await expectSource(page, start);
     await runOnFerroUi(page);
     const host = await accessibleApp(page);
     await expect(host).toContainText(/\d+ \w+ 2027[\s\S]*Saturn is/, { timeout: scaledTimeout(15_000) });
@@ -46,9 +54,11 @@ for (const [syntax, { file, own, start }] of Object.entries(SYNTAXES)) {
     await clickControl(page, host, "Pause");
     await expect(host.getByRole("button", { name: "Play", exact: true })).toBeAttached();
     expectNoProblems(problems);
+    await expectStartsIn(page, file, start);
   });
 
   test(`${file} keeps every control of Orrery on a phone's screen`, async ({ page }) => {
+    test.setTimeout(scaledTimeout(90_000));
     await page.setViewportSize({ width: 390, height: 844 });
     await openIn(page, syntax);
     await expectSource(page, own);
@@ -62,15 +72,6 @@ for (const [syntax, { file, own, start }] of Object.entries(SYNTAXES)) {
       expect(box.x, `${name} starts on the screen`).toBeGreaterThanOrEqual(pane.x);
       expect(box.x + box.width, `${name} ends on the screen`).toBeLessThanOrEqual(pane.x + pane.width);
     }
-  });
-
-  test(`${file} shows the program that starts Orrery: without it, the app does not compile`, async ({ page }) => {
-    await openIn(page, syntax);
-    await expectSource(page, start);
-    await typeSource(page, (await editorValue(page)).replace(start, ""));
-    await page.locator("#btn-run").click();
-    await expect(page.locator("#banner")).toHaveText(`Compilation failed for ${file}.`, { timeout: scaledTimeout(60_000) });
-    await expect(page.locator("#output-text")).toContainText("program");
   });
 
   test(`${file} has the same counter, which counts and resets`, async ({ page }) => {
