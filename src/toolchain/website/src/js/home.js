@@ -34,6 +34,8 @@ const flavorControls = document.querySelectorAll('.flavor-controls button[data-f
 
 function selectFlavor(button) {
   const flavor = button.dataset.flavor;
+  result.textContent = result.classList.contains('rejected')
+    ? `Nothing handles \`Database.${flavor === 'python' ? 'add_user' : 'addUser'}\` at program entry.` : saved;
   for (const control of flavorControls) {
     control.setAttribute('aria-pressed', String(control === button));
   }
@@ -46,8 +48,7 @@ function selectFlavor(button) {
 toggle.hidden = false;
 toggle.addEventListener('click', () => {
   const rejected = result.classList.toggle('rejected');
-  toggle.textContent = rejected ? 'Restore disk handler' : 'Remove disk handler';
-  result.textContent = rejected ? 'Nothing handles `Files.write` at program entry.' : saved;
+  toggle.textContent = rejected ? 'Restore database handler' : 'Remove database handler';
   selectFlavor(document.querySelector('.flavor-controls [aria-pressed="true"]'));
 });
 

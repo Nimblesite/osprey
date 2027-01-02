@@ -95,7 +95,7 @@ Then show code:
 2. The app uses the real thing and the test swaps in a failure. The logic does not change.
 3. Remove the handler, and the compiler names the missing operation.
 
-Keep examples under 20 lines. ❌ Abstract headings such as "the edge picks the disk".
+Use what every developer knows: a database, an API, a login, a mock in a unit test. ❌ Songs, pets or other toys as the example. Keep examples under 20 lines. ❌ Abstract headings such as "the edge picks the disk".
 
 ## Osprey Native
 
@@ -124,7 +124,7 @@ Keep examples under 20 lines. ❌ Abstract headings such as "the edge picks the 
 - **Effects:** multishot is deferred ([MULTI-DEFERRED](../specs/language/0017-AlgebraicEffects.md#multiplicity--multi-axis)): never advertise it. Resumable `control` effects are single-shot and native only; other handlers work on every target.
 - **Arithmetic:** an unhandled overflow or zero divisor does not compile; `try` turns it into a `Result`, in GPU kernels too. ❌ The old "`Arith` policy" wording. A GPU that fails to start or run reaches the `GpuBackend` handler instead.
 - **Memory:** always name all three models. GC is the default on macOS and Linux; ARC is the default on phones and WebAssembly, and Windows needs it. All three models are designed to be memory safe: say "tested". Calling C leaves that safety behind.
-- **GPU:** Metal and OpenCL, no CUDA backend. Never claim automatic offloading or identical last digits. GPT-2 trains about three times faster on an M4 Max GPU than on its CPU, and generates no faster.
+- **GPU:** CUDA is where we are going, and the SDK most readers know, so name it first as what comes next, marked `🚧 not released yet`. Metal and OpenCL run today. ❌ "Without CUDA" as a selling point. Say it is about running and training LLMs before any number: "training" alone tells nobody what is being trained. Never claim automatic offloading or identical last digits. GPT-2 trains about three times faster on an M4 Max GPU than on its CPU, and generates no faster.
 - **Packages:** the registry checks digests and refuses native binaries. That does not sandbox a package at run time.
 - **Perception:** hosted VST3 plug-ins do not work on Windows yet. Perception as a VST3 is separate. Check its [brief](https://github.com/Nimblesite/perception/blob/main/docs/messaging/perception%20messaging.md) first.
 

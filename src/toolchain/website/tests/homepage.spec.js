@@ -6,17 +6,18 @@ const { test, expect, VIEWPORTS, collectProblems, scaledTimeout, executeExample,
 const hero = require("../src/_data/heroExample.json");
 async function verifyHeroExample(page, flavor, source, file) {
   expect(await executeExample(source, file)).toBe(`${hero.output}\n`);
-  expect(hero.output).toBe("Saved\nDisk full");
-  expect(await readFile(path.join(path.dirname(file), "song.txt"), "utf8")).toBe("Phosphor Drift");
-  await page.getByRole("button", { name: "Remove disk handler" }).click();
+  expect(hero.output).toBe("Welcome, ada@example.com\nTry again later: database offline");
+  expect(await readFile(path.join(path.dirname(file), "users.txt"), "utf8")).toBe("ada@example.com");
+  const ask = flavor === "python" ? "add_user" : "addUser";
+  await page.getByRole("button", { name: "Remove database handler" }).click();
   const unhandled = await page.locator(".sources pre:visible").textContent();
-  await expect(page.locator(".code-result samp")).toHaveText("Nothing handles `Files.write` at program entry.");
-  await page.getByRole("button", { name: "Restore disk handler" }).click();
+  await expect(page.locator(".code-result samp")).toHaveText(`Nothing handles \`Database.${ask}\` at program entry.`);
+  await page.getByRole("button", { name: "Restore database handler" }).click();
   await expect(page.locator(".sources pre:visible")).toHaveText(source);
   expect(source).toBe(hero[flavor].join(""));
   expect(unhandled).not.toBe(source);
   expect(await exampleResult(unhandled, path.join(path.dirname(file), "unhandled", path.basename(file))))
-    .toContain("Nothing handles `Files.write` at program entry. Put the code that performs it inside a handler for `Files` with an arm for `write`.");
+    .toContain(`Nothing handles \`Database.${ask}\` at program entry. Put the code that performs it inside a handler for \`Database\` with an arm for \`${ask}\`.`);
 }
 async function heroBounds(page) {
   return page.evaluate(() => ({ scrollY, boxes:
@@ -107,7 +108,7 @@ test.describe("homepage flight and source examples", () => {
   });
 
   test("the Python interop guide's shared snippet runs the same under CPython and Osprey", async ({ page }, testInfo) => {
-    await page.goto("/docs/python/interop/");
+    await page.goto("/docs/python/");
     const file = testInfo.outputPath("shared.py");
     const output = await executeExample(await page.locator("pre > code.language-python").first().textContent(), file);
     expect(output).toBe("alice: 0 is none\nbob: 12 is low\ncarol: 80 is high\n");
@@ -181,7 +182,7 @@ test.describe("homepage flight and source examples", () => {
     const page = await context.newPage();
     await page.goto("/");
     await expect(page.locator(".hero-title")).toBeVisible();
-    await expect(page.locator("#example-default")).toContainText("handle Files");
+    await expect(page.locator("#example-default")).toContainText("handle Database");
     await expect(page.locator("#motion-toggle")).toBeHidden();
     await openInstallation(page);
     await expect(page.locator("article pre").first()).toContainText("code --install-extension nimblesite.osprey");
@@ -211,9 +212,9 @@ for (const width of [1440, 390]) {
 test("the homepage says what Osprey is for, lists every platform, and has no numbered or duplicated panels", async ({ page }) => {
   await page.goto("/");
   const hero = page.locator(".hero-description");
-  for (const phrase of ["programming language for apps, servers and GPU code", "Typed algebraic effects", "code asks", "handler decides", "compiler checks that every request is handled", "Perception", "package registry", "GPT-2"]) await expect(hero).toContainText(phrase);
+  for (const phrase of ["programming language for apps, servers and GPU code", "Typed algebraic effects", "dependency injection the compiler checks", "code asks for a database", "handler decides", "mock in your tests", "Perception", "package registry", "GPT-2"]) await expect(hero).toContainText(phrase);
   for (const gone of ["instead of panics", "native LLVM compilation", "One language for"]) await expect(hero).not.toContainText(gone);
-  await expect(hero.locator('a[href="/docs/flavors/#local-llms"]')).toHaveText("GPT-2");
+  await expect(hero.locator('a[href="/docs/python/#local-llms"]')).toHaveText("GPT-2");
   await expect(page.locator(".target-links a")).toHaveText(["macOS", "Windows", "Linux", "WebAssembly", "iOS", "Android"]);
   for (const href of await page.locator(".target-links a").evaluateAll((links) => links.map((a) => a.getAttribute("href")))) {
     const [route, hash] = href.split("#");
@@ -229,12 +230,12 @@ test("the homepage says what Osprey is for, lists every platform, and has no num
   await expect(hero).toContainText("phone apps");
   await expect(hero).toContainText("full DAW");
 });
-test("the hero demonstrates checked effects with a real disk and a full disk", async ({ page }) => {
+test("the hero demonstrates checked effects with a real database and a mock", async ({ page }) => {
   await page.goto("/");
   const effects = page.locator(".hero");
   await expect(effects.locator("#effects")).toHaveText("Typed algebraic effects");
   await expect(effects.locator(".hero-code-caption")).toHaveCount(0);
-  await expect(effects.locator(".code-result samp")).toHaveText("Saved\nDisk full");
+  await expect(effects.locator(".code-result samp")).toHaveText("Welcome, ada@example.com\nTry again later: database offline");
   await expect(effects.locator("#effects")).toHaveAttribute("href", "/docs/effects/");
   await expect(effects.locator(".pillars-grid h3")).toHaveText(["Safe", "Elegant", "Fast"]);
   await expect(effects).not.toContainText("default allocator");
@@ -401,16 +402,16 @@ test("the homepage presents Osprey Native in one panel with the showcase film an
   expect(messaging).toContain("## Osprey Native");
   for (const rival of ["Flutter", "React Native", "Compose Multiplatform"]) expect(messaging).toContain(rival);
 });
-test("the README's effects example runs, and is rejected without its real disk", async ({}, testInfo) => {
+test("the README's effects example runs, and is rejected without its real database", async ({}, testInfo) => {
   const readme = await readFile(path.resolve("../../../README.md"), "utf8");
   const source = readme.match(/```osprey\n([\s\S]*?)\n```/)[1];
   expect(readme).toContain("## Typed algebraic effects: code asks, handlers decide");
   expect(readme).toContain("Osprey has typed effects.");
   expect(readme).not.toMatch(/(?<!typed )algebraic effects|effect system/i);
-  expect(await executeExample(source, testInfo.outputPath("readme.osp"))).toBe("saved\nok 1 - a full disk is reported\n1..1\n# tests=1 passed=1 failed=0 skipped=0\n");
-  const unhandled = source.replace(/^ *handle Files \{ write path .*\n/m, "");
+  expect(await executeExample(source, testInfo.outputPath("readme.osp"))).toBe("welcome\nok 1 - an offline database is reported\n1..1\n# tests=1 passed=1 failed=0 skipped=0\n");
+  const unhandled = source.replace(/^ *handle Database \{ addUser email .*\n/m, "");
   expect(unhandled).not.toBe(source);
-  expect(await exampleResult(unhandled, testInfo.outputPath("unhandled.osp"))).toContain("Nothing handles `Files.write` at program entry");
+  expect(await exampleResult(unhandled, testInfo.outputPath("unhandled.osp"))).toContain("Nothing handles `Database.addUser` at program entry");
 });
 async function expectWonderousShot(page, name) {
   const shot = page.locator(`img[src="/assets/images/wonderous/${name}.webp"]`);
@@ -439,12 +440,13 @@ test("the homepage's effects panel is short and the build panel covers LLMs, mat
   await expect(page.locator(".hero .sources")).toHaveCount(1);
   await expect(page.locator("#effects")).toBeVisible();
   await page.locator(".hero").getByRole("link", { name: "GPT-2" }).click();
-  await expect(page).toHaveURL(/\/docs\/flavors\/#local-llms$/);
+  await expect(page).toHaveURL(/\/docs\/python\/#local-llms$/);
   await expect(page.locator("#local-llms")).toBeInViewport();
   await expect(page.locator("#local-llms")).toContainText("Local LLMs");
-  await expect(page.locator('article a[href="/docs/python/interop/"]').first()).toHaveText("Python interop");
-  await page.locator('article a[href="/docs/python/interop/"]').first().click();
-  await expect(page).toHaveURL(/\/docs\/python\/interop\/$/);
+  const interop = page.locator('article a[href="#call-python-from-osprey-embed-a-python-library"]').first();
+  await expect(interop).toHaveText("Call Python from Osprey");
+  await interop.click();
+  await expect(page).toHaveURL(/\/docs\/python\/#call-python-from-osprey-embed-a-python-library$/);
   await expect(page.locator("article h1")).toContainText("Python interop");
   await followProofs(page);
 });

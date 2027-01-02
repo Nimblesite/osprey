@@ -18,25 +18,25 @@
 
 ## Typed effects: code asks, handlers decide
 
-`save` asks for a write. The app's handler does it, and the test's handler fails it:
+`signUp` asks for a database. Production uses the real store, and the test uses a mock:
 
 ```osprey
-effect Files { write: fn(string, string) -> Result<int, string> }
+effect Database { addUser: fn(string) -> Result<int, string> }
 
-fn save(song) = match perform Files.write("song.txt", song) {
-    Success _ => "saved"
-    Error { message: message } => "not saved: ${message}"
+fn signUp(email) = match perform Database.addUser(email) {
+    Success _ => "welcome"
+    Error { message: message } => "try again later: ${message}"
 }
 
 let app = {
-    handle Files { write path text => writeFile(path, text) }
-    save("Phosphor Drift")
+    handle Database { addUser email => writeFile("users.txt", email) }
+    signUp("ada@example.com")
 }
 print(app)
 
-test("a full disk is reported", fn() => {
-    handle Files { write _ _ => Error { message: "disk full" } }
-    expect(save("Phosphor Drift"), "not saved: disk full")
+test("an offline database is reported", fn() => {
+    handle Database { addUser _ => Error { message: "offline" } }
+    expect(signUp("ada@example.com"), "try again later: offline")
 })
 ```
 

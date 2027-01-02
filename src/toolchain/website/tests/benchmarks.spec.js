@@ -257,9 +257,9 @@ test("Python interop guide's Codon comparison matches the recorded benchmark res
 test("homepage compares GPT-2 training and generation with the recorded M4 Max measurements", async ({ page }) => {
   await page.goto("/");
   const gpu = page.locator("#gpu");
-  await expect(gpu).toContainText("Apple M4 Max");
+  for (const phrase of ["LLMs", "large language model", "Apple M4 Max", "CUDA for NVIDIA GPUs is next: 🚧 not released yet"]) await expect(gpu).toContainText(phrase);
   await expect(gpu.getByRole("radio").first()).toBeChecked();
-  for (const [label, times] of [["One training step", [25.2, 7.6, 7.8]], ["Generate 20 tokens", [6.5, 6.9, 6.8]]]) {
+  for (const [label, times] of [["Train the LLM: one step", [25.2, 7.6, 7.8]], ["Generate text: 20 tokens", [6.5, 6.9, 6.8]]]) {
     await gpu.getByText(label, { exact: true }).click();
     await expect(gpu.getByRole("radio", { name: label })).toBeChecked();
     const rows = gpu.locator(".timing:visible");
@@ -269,23 +269,23 @@ test("homepage compares GPT-2 training and generation with the recorded M4 Max m
   }
   await gpu.getByRole("link").click();
   await expect(page.locator("#where-acceleration-helps-today")).toBeInViewport();
-  await expect(page.locator("article table").last().locator("tbody tr")).toHaveText(["One training step 25.2 s 7.6 s 7.8 s", "Generate 20 tokens 6.5 s 6.9 s 6.8 s"]);
+  await expect(page.locator("article table").last().locator("tbody tr")).toHaveText(["Train the LLM: one step 25.2 s 7.6 s 7.8 s", "Generate text: 20 tokens 6.5 s 6.9 s 6.8 s"]);
 });
 
-test("homepage memory choices run the same song example under each compiler mode", async ({ page }, testInfo) => {
+test("homepage memory choices run the same sign-up example under each compiler mode", async ({ page }, testInfo) => {
   const { runOsprey } = require("./helpers");
   await page.goto("/");
   const cwd = testInfo.outputPath();
   fs.mkdirSync(cwd, { recursive: true });
-  fs.writeFileSync(path.join(cwd, "save.osp"), await page.locator("#example-default").textContent());
+  fs.writeFileSync(path.join(cwd, "signup.osp"), await page.locator("#example-default").textContent());
   const memory = page.locator("#memory");
   await memory.getByRole("radio").first().focus();
-  for (const mode of ["gc", "arc", "ownership"]) {
+  for (const mode of ["arc", "ownership", "gc"]) {
     const command = await memory.locator("code:visible").innerText();
-    expect(command).toBe("osprey save.osp --run --memory=" + mode);
-    expect(runOsprey([...command.split(" ").slice(1), "--quiet", "--warnings-as-errors"], { cwd })).toBe("Saved\nDisk full\n");
-    expect(fs.readFileSync(path.join(cwd, "song.txt"), "utf8")).toBe("Phosphor Drift");
-    fs.unlinkSync(path.join(cwd, "song.txt"));
+    expect(command).toBe("osprey signup.osp --run --memory=" + mode);
+    expect(runOsprey([...command.split(" ").slice(1), "--quiet", "--warnings-as-errors"], { cwd })).toBe("Welcome, ada@example.com\nTry again later: database offline\n");
+    expect(fs.readFileSync(path.join(cwd, "users.txt"), "utf8")).toBe("ada@example.com");
+    fs.unlinkSync(path.join(cwd, "users.txt"));
     await page.keyboard.press("ArrowRight");
   }
   await expect(memory.getByRole("radio").first()).toBeChecked();
