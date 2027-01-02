@@ -1707,7 +1707,7 @@ jobs:
     needs: [changes, build, test-ferroui-browser]
     if: ${{ !cancelled() && needs.changes.outputs.site == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 11
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:

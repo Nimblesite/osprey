@@ -126,7 +126,8 @@ test('every make check in the PR workflows is planned, inside the step that runs
 
 test('checks that are not make targets run too: static analysis, browsers, the emulator and the containers', () => {
   for (const [pattern, directory] of [[/^cargo fmt .* --check$/, '.'], [/^cargo clippy .*-D warnings$/, '.'], [/^npm run lint$/, './src/toolchain/vscode-extension'],
-    ...[1, 2, 3].map((part) => [new RegExp(`^npm test -- --shard=${part}/3$`), './src/toolchain/website'])]) {
+    [/^npm test -- --shard=1\/3$/, './src/toolchain/website'], [/^npm test -- --shard=2\/3$/, './src/toolchain/website'],
+    [/^npm test -- --shard=3\/3$/, './src/toolchain/website']]) {
     assert.equal(find(pattern)?.directory, directory, String(pattern))
   }
 })
