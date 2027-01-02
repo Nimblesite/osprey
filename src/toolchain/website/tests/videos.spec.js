@@ -122,9 +122,16 @@ test("every film is a tutorial or an introduction, and every tutorial runs four 
   }
 });
 
+// No page there: an address that was live before only sends its readers on ([WEBSITE-REDIRECTS]).
+async function expectNoTutorialPage(request, id) {
+  const redirects = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../src/_data/redirects.json"), "utf8"));
+  const moved = redirects.find(({ from }) => from === `/docs/tutorials/${id}/`);
+  if (moved) expect(await expectRedirect(request, moved.from, moved.to), id).not.toMatch(/data-video|<video/);
+  else expect(fs.existsSync(path.join(SITE, "docs/tutorials", id)), id).toBe(false);
+}
+
 // Implements [DOC-TUTORIAL-VIDEO-KIND]: an introduction film is not a tutorial.
 test("the tutorials section lists no introduction film", async ({ page, request }) => {
-  const redirects = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../src/_data/redirects.json"), "utf8"));
   const videos = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../src/_data/videos.json"), "utf8"));
   const intros = Object.entries(videos).filter(([id, v]) => !id.startsWith("_") && v.kind === "intro").map(([id]) => id);
   expect(intros).toContain("agent-native");
@@ -132,10 +139,7 @@ test("the tutorials section lists no introduction film", async ({ page, request 
   for (const id of intros) {
     await expect(page.locator(`a.video-card[href="/docs/tutorials/${id}/"]`)).toHaveCount(0);
     await expect(page.locator(`[data-video="${id}"]`)).toHaveCount(0);
-    // No page there: an address that was live before only sends its readers on ([WEBSITE-REDIRECTS]).
-    const moved = redirects.find(({ from }) => from === `/docs/tutorials/${id}/`);
-    if (moved) expect(await expectRedirect(request, moved.from, moved.to), id).not.toMatch(/data-video|<video/);
-    else expect(fs.existsSync(path.join(SITE, "docs/tutorials", id)), id).toBe(false);
+    await expectNoTutorialPage(request, id);
   }
   // Osprey Native's film plays on the examples page, embedded, with no watch page here ([REPO-SPLIT]).
   expect(read("docs/examples/index.html")).toContain('data-video="agent-native"');
