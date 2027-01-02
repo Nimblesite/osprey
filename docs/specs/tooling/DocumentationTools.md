@@ -274,7 +274,8 @@ Every entry in `src/toolchain/website/src/_data/videos.json` has `"kind": "tutor
 `"kind": "intro"`. The tutorials index lists only `tutorial` entries. An
 `intro` plays on its feature page (for example `agent-native` on
 [Osprey Native](https://ospreynative.dev/)) and has
-no page under `/docs/tutorials/`. The proof films keep their own learning path
+no page under `/docs/tutorials/`: an address that was live there only
+redirects ([WEBSITE-REDIRECTS]). The proof films keep their own learning path
 and are `intro` entries until they meet the tutorial rules.
 
 ### `[DOC-TUTORIAL-VIDEO-OSPREY]` A tutorial teaches Osprey

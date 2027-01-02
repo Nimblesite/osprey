@@ -1700,12 +1700,17 @@ jobs:
   # Reuse the current compiler when Build runs. A skipped or failed Build
   # still leaves the source-build path, including for website-only PRs.
   test-website:
-    name: "Tests: Website E2E (Playwright)"
+    # [CI-PHASES] Two halves: with every sample tried in every syntax, one runner outlasted its time.
+    name: "Tests: Website E2E (Playwright ${{ matrix.shard }}/2)"
     # After the FerroUI library, so its cache holds the one the playground's tests run on.
     needs: [changes, build, test-ferroui-browser]
     if: ${{ !cancelled() && needs.changes.outputs.site == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 11
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     permissions:
       actions: read
       contents: read
@@ -1774,7 +1779,7 @@ jobs:
       - uses: ./.github/actions/ferroui-browser
 
       - name: Run end-to-end tests
-        run: npm test
+        run: npm test -- --shard=${{ matrix.shard }}/2
         working-directory: ./src/toolchain/website
         env:
           WEBSITE_PREBUILT_COMPILER: ${{ needs.build.result == 'success' && '1' || '' }}
@@ -1784,20 +1789,20 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
 
       - name: Book structure and executable examples
-        if: steps.filter.outputs.book == 'true' || steps.filter.outputs.code == 'true'
+        if: matrix.shard == 1 && (steps.filter.outputs.book == 'true' || steps.filter.outputs.code == 'true')
         run: |
           make -C docs/book check
           make -C docs/book check-examples
 
       - name: Benchmark compiler fixture
-        if: steps.filter.outputs.benchmarks == 'true' || steps.filter.outputs.code == 'true'
+        if: matrix.shard == 1 && (steps.filter.outputs.benchmarks == 'true' || steps.filter.outputs.code == 'true')
         run: python3 -m unittest src.toolchain.benchmarks.test_merge_results.LspFixtureTests
 
       - name: Upload Playwright report on failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: src/toolchain/website/playwright-report/
           retention-days: 7
 

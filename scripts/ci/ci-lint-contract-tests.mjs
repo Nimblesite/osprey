@@ -70,7 +70,11 @@ test('Website E2E reuses the current build and can still run when it is skipped'
   const seeded = readFileSync('.github/actions/setup-osprey-compiler/action.yml', 'utf8')
     .match(/key: (\$\{\{ runner\.os \}\}-cargo-osprey-.*)/)?.[1]
   assert.ok(seeded && website.includes(`key: ${seeded}\n`), 'the website job must use the seeded cargo cache key')
-  assert.match(website, /run: npm test\n[\s\S]*?WEBSITE_PREBUILT_COMPILER: \$\{\{ needs\.build\.result == 'success' && '1' \|\| '' \}\}/)
+  // Every half runs, or the other half's tests are in no job at all.
+  const halves = website.match(/^        shard: \[(.*)\]$/m)?.[1].split(', ').map(Number)
+  assert.deepEqual(halves, halves?.map((_, index) => index + 1))
+  assert.ok(halves.length > 1 && website.includes(`run: npm test -- --shard=\${{ matrix.shard }}/${halves.length}\n`))
+  assert.match(website, /run: npm test [^\n]*\n[\s\S]*?WEBSITE_PREBUILT_COMPILER: \$\{\{ needs\.build\.result == 'success' && '1' \|\| '' \}\}/)
   const makefile = readFileSync('src/toolchain/website/Makefile', 'utf8')
   assert.match(makefile, /ifeq \(\$\(WEBSITE_PREBUILT_COMPILER\),1\)\n\ttest -x "\$\(BIN\)"\nelse\n\tcargo build .*--release -p osprey-cli\nendif/)
 })
