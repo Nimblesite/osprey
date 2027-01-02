@@ -46,7 +46,17 @@ Destructuring, multi-arity functions, `loop`/`recur`, the threading macros, `for
 | Numbers | 64-bit integers and doubles | Also ratios and big numbers |
 | Size of a program | One file | Many namespaces |
 
-Values keep Clojure's dynamic types, so `(+ 1 "x")` compiles, then stops with a `ClassCastException`.
+## Strong types and pattern matching
+
+Osprey is strongly typed, and Clojure does not change that. Every value knows its type, and text is never turned into a number to make a sum work. `(+ 1 "2")` stops the program:
+
+```text
+Execution error (ClassCastException): A string is not a number: "2"
+```
+
+A Clojure value has Osprey's type [`any`](/docs/types/any/), so this mistake is found when the line runs, not when the program compiles. The other flavors find it when they compile.
+
+Underneath, Osprey uses [pattern matching](/docs/keywords/match/) on the type and structure of values: `+` is an Osprey `match` on what its two arguments are. Clojure has no `match` of its own, so a `.clj` file uses destructuring, `cond` and questions such as `map?` and `string?`. To write `match` yourself, use another flavor.
 
 ## Not supported yet
 
