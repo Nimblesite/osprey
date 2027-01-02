@@ -314,11 +314,12 @@ class HarnessPublicationTests(TempDirs, unittest.TestCase):
 
     def test_successful_full_run_preserves_absent_language_timings(self) -> None:
         root, bench = self.prepared()
-        tools, includes = self.timing_tools(root), root / "src/toolchain/website/src/_includes"
-        for average, listed in (("2.00", False), ("1.99", True)):  # a run beside other work is recorded, not shown
+        tools = self.timing_tools(root)
+        # "A run made while the machine was busy says so, and shows only where there is no quieter one." [BENCH-BY-MACHINE]
+        for average, busy in (("2.00", True), ("1.99", False), ("2.00", False)):
             self.load(root, average)
             self.harness(bench, tools)
-            self.assertEqual(any(includes.iterdir()), listed, average)
+            self.assertEqual([text in self.page(root) for text in ("bench-page", ", busy machine</span>")], [True, busy], average)
         self.assertEqual({json.loads(run.read_text())["load"][:4] for run in (bench / "results/runs").iterdir()}, {"2.00", "1.99"})
         cells = published(bench / "results")["cases"]["fib"]
         self.assertEqual(cells["rust"], FIB_CELL)
