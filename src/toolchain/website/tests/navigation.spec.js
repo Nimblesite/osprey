@@ -252,7 +252,10 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
       })));
       await expect.poll(() => page.locator(`#${id}`).evaluate((h, [top, bottom]) => {
         const r = h.getBoundingClientRect();
-        return Math.round(r.top) >= top && r.bottom <= bottom;
+        // At rest: under the sticky header, or as far as the page goes. Until then its links still move under the pointer.
+        const rest = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) + (parseFloat(getComputedStyle(h).scrollMarginTop) || 0);
+        const end = document.documentElement.scrollHeight - innerHeight - scrollY <= 1;
+        return Math.round(r.top) >= top && r.bottom <= bottom && (end || Math.abs(r.top - rest) <= 1);
       }, [Math.floor(clear), height]), `${name} settles in view`).toBe(true);
     }
     // Scrolling by hand after a choice hands selection back to the scroll position.
