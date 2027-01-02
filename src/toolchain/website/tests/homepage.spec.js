@@ -3,16 +3,12 @@ const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const { test, expect, VIEWPORTS, collectProblems, scaledTimeout, executeExample, exampleResult, openInstallation } = require("./helpers");
 const hero = require("../src/_data/heroExample.json");
-async function verifyHeroExample(page, flavor, source, file) {
+async function verifyHeroExample(flavor, source, file) {
   expect(await executeExample(source, file)).toBe(`${hero.output}\n`);
   expect(hero.output).toBe("Welcome, ada@example.com\nTry again later: offline");
   expect(fs.readFileSync(path.join(path.dirname(file), "users.txt"), "utf8")).toBe("ada@example.com");
   const ask = flavor === "python" ? "add_user" : "addUser";
-  await page.getByRole("button", { name: "Remove database handler" }).click();
-  const unhandled = await page.locator(".sources pre:visible").textContent();
-  await expect(page.locator(".code-result samp")).toHaveText(`Nothing handles \`Database.${ask}\` at program entry.`);
-  await page.getByRole("button", { name: "Restore database handler" }).click();
-  await expect(page.locator(".sources pre:visible")).toHaveText(source);
+  const unhandled = hero[flavor][0] + hero[flavor][2];
   expect(source).toBe(hero[flavor].join(""));
   expect(unhandled).not.toBe(source);
   expect(await exampleResult(unhandled, path.join(path.dirname(file), "unhandled", path.basename(file))))
@@ -80,7 +76,7 @@ test.describe("homepage flight and source examples", () => {
       await expect(source).toBeVisible();
       const file = testInfo.outputPath(`${flavor}/save.${extension}`);
       const text = await source.textContent();
-      await verifyHeroExample(page, flavor, text, file);
+      await verifyHeroExample(flavor, text, file);
       await expect(page.locator("#source-extension")).toHaveText(`.${extension}`);
       await expect(page.locator('.flavor-controls [aria-pressed="true"]')).toHaveAttribute("data-flavor", flavor);
       expect(await page.locator(".hero .code-result samp").textContent()).toBe(hero.output);
@@ -234,6 +230,7 @@ test("the hero demonstrates checked effects with a real database and a mock", as
   const effects = page.locator(".hero");
   await expect(effects.locator("#effects")).toHaveText("Typed algebraic effects");
   await expect(effects.locator(".hero-code-caption")).toHaveCount(0);
+  await expect(effects.locator(".code-result button, #toggle-handler")).toHaveCount(0);
   await expect(effects.locator(".code-result samp")).toHaveText("Welcome, ada@example.com\nTry again later: offline");
   await expect(effects.locator("#effects")).toHaveAttribute("href", "/docs/effects/");
   const pillars = page.locator("#language .pillars-grid");

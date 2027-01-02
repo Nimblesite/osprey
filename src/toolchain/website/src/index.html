@@ -30,16 +30,11 @@ date: "git Last Modified"
         <div class="code-toolbar"><span>signup<span id="source-extension">.osp</span></span><div class="flavor-controls" role="group" aria-label="Example syntax flavor"><button type="button" data-flavor="default" aria-pressed="true">Default</button><button type="button" data-flavor="ml" aria-pressed="false">ML</button><button type="button" data-flavor="python" aria-pressed="false">Python</button></div></div>
         <div class="sources">
           {% for flavor, grammar in {default: "osprey", ml: "osprey-ml", python: "python"} %}
-          {% set parts = heroExample[flavor] %}
-          {% for handled in [true, false] %}
-          {% set source = parts | join("") if handled else parts[0] + parts[2] %}
-          <pre id="example-{{ flavor }}{% if not handled %}-unhandled{% endif %}" data-source-flavor="{{ flavor }}" class="language-{{ grammar }}"{% if not handled %} data-unhandled{% endif %}{% if not handled or flavor != "default" %} inert{% endif %}><code class="language-{{ grammar }}">{{ source | escapeXml | safe }}</code></pre>
-          {% endfor %}
+          <pre id="example-{{ flavor }}" data-source-flavor="{{ flavor }}" class="language-{{ grammar }}"{% if flavor != "default" %} inert{% endif %}><code class="language-{{ grammar }}">{{ heroExample[flavor] | join("") | escapeXml | safe }}</code></pre>
           {% endfor %}
         </div>
         <div class="code-result">
-          <samp aria-live="polite">{{ heroExample.output }}</samp>
-          <button type="button" id="toggle-handler" hidden>Remove database handler</button>
+          <samp>{{ heroExample.output }}</samp>
         </div>
       </div>
     </div>
