@@ -61,11 +61,29 @@ wasm: build _runtime_wasm
 	$(MAKE) _test_wasm_goldens _test_wasm_doctests
 	@echo "==> wasm ready: built + validated + WASI/browser smoke green"
 
+# [FERROUI-WASM] FerroUI's browser library beside the playground's other artifacts: kept when it is the one this checkout's
+# inputs name, else the one a deploy of main built from the same inputs (seconds), else built here (10 to 12 minutes).
+# Its name is the one .github/actions/ferroui-browser gives it with hashFiles: the SHA-256 of the inputs' SHA-256 digests.
+FERROUI_LIBRARY ?= src/osprey/examples/wasm/build/ferroui
+FERROUI_LIBRARY_INPUTS = scripts/ferroui-capi-version scripts/make/ferroui-browser.mk scripts/wasm/ferroui-abi.mjs \
+  src/osprey/packages/ferroui/src/abi_*.osp $$(find src/toolchain/ferroui-browser -type f | sort)
+FERROUI_LIBRARY_NAME = ferroui-browser-$$(export LC_ALL=C; for file in $(FERROUI_LIBRARY_INPUTS); do openssl dgst -sha256 -binary "$$file"; done | openssl dgst -sha256 -r | cut -d' ' -f1)
+FERROUI_LIBRARY_WHOLE = test -s $(FERROUI_LIBRARY)/ferroui-loader.js -a -s $(FERROUI_LIBRARY)/ferroui_osprey_browser.wasm
+.PHONY: _ferroui_library _ferroui_library_name
+_ferroui_library_name:
+	@echo "$(FERROUI_LIBRARY_NAME)"
+_ferroui_library:
+	@name="$(FERROUI_LIBRARY_NAME)"; \
+	  if $(FERROUI_LIBRARY_WHOLE) && [ "$$(cat $(FERROUI_LIBRARY).name 2>/dev/null)" = "$$name" ]; then exit 0; fi; \
+	  echo "==> FerroUI's browser library: $$name"; $(MKDIR) $(FERROUI_LIBRARY) && echo unfinished > $(FERROUI_LIBRARY).name && \
+	  if ! GITHUB_REPOSITORY=$${GITHUB_REPOSITORY:-Nimblesite/osprey} scripts/ci/main-artifact.sh "$$name" $(FERROUI_LIBRARY) | grep -x found=true; then \
+	    echo "==> no deploy of main has it; building it (10 to 12 minutes)"; make ferroui-browser; fi && \
+	  $(FERROUI_LIBRARY_WHOLE) && echo "$$name" > $(FERROUI_LIBRARY).name
+
 ## wasm-site: Build only the WebAssembly artifacts published by the website.
 ##      Used by GitHub Pages before `npm run build`; does not rely on checked-in
 ##      wasm binaries. Requires clang, wasm-ld, a WASI sysroot, and node.
-wasm-site: wasm-browser-compiler $(if $(OSPREY_PREBUILT),,_runtime_wasm)
-	scripts/wasm/ferroui-library.sh
+wasm-site: wasm-browser-compiler _ferroui_library $(if $(OSPREY_PREBUILT),,_runtime_wasm)
 ifeq ($(WEBSITE_PREBUILT_COMPILER),1)
 	test -x "$(BIN)"
 else
@@ -90,7 +108,7 @@ wasm-browser-compiler: _runtime_wasm_direct
 	cp target/browser-compiler/wasm32-wasip1/release/osprey-browser.wasm src/osprey/examples/wasm/build/
 	cp src/toolchain/compiler/bin/osprey_runtime_wasm_arc.wasm src/osprey/examples/wasm/build/
 	node scripts/wasm/ferroui-abi.mjs src/osprey/packages/ferroui/src src/osprey/examples/wasm/build/ferroui-abi.json
-	scripts/ci/fetch-osprey-native.sh
+	bash scripts/ci/fetch-flosprey.sh osprey-native
 	node scripts/wasm/browser-compiler-smoke.mjs src/osprey/examples/wasm/build
 
 ## wasm-flosprey-counter: Compile and exercise the Dart Counter app from the Flosprey checkout.
