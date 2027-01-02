@@ -17,6 +17,20 @@ fn locals_with_type_parameters(type_params: &[TypeParam]) -> Locals {
 }
 
 impl Resolver<'_> {
+    /// Whether the file scope of `source` may hold cells ([MODULES-FILE-SCOPE-BINDING]).
+    pub(crate) fn holds_cells(&self, source: usize) -> bool {
+        self.graph.cell_sources.contains(&Some(source))
+    }
+
+    /// The host's cells are no locals of the entry, whose statements may not assign them.
+    pub(crate) fn rewrite_cell(&mut self, statement: &mut Stmt, context: &Context) {
+        if context.source == self.entry_source {
+            self.rewrite_entry_statement(statement, context);
+        } else {
+            self.rewrite_local_statement(statement, context, &mut Locals::default());
+        }
+    }
+
     #[expect(
         clippy::too_many_lines,
         reason = "declaration rewriting is an exhaustive canonical AST match"
