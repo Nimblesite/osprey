@@ -3,6 +3,7 @@
 // executes WASI modules off-thread, runs `osprey_web` apps inside a bounded
 // guest worker, and mounts FerroUI on WebAssembly in #ferroui-host.
 import { NARROW, monacoEditor, plainEditor } from "/js/playground-editor.js";
+import { initAbout } from "/js/playground-about.js";
 import { isDatabase } from "/js/playground-database.js";
 import { initSplitter } from "/js/splitter.js";
 import { FLAVORS } from "/js/wasm-compiler-presets.mjs";
@@ -35,6 +36,9 @@ const state = {
   loading: null, // the example now downloading: its AbortController, and a promise of whether it is shown
   compiler: { kind: "busy", metric: "loading…", banner: "Getting the compiler ready…" },
 };
+const showAbout = initAbout({
+  about: $("about"), buttons: $("presets"), opener: $("btn-about"), isClojure: () => state.flavor === "clj",
+});
 const edits = {
   onEdit() {
     cancelLoading();
@@ -265,22 +269,11 @@ async function exampleArrived() {
   }
 }
 
-/** Marks the button of the example that is open, and shows what there is to know about it. */
+/** Marks the button of the example that is open. */
 function markShown() {
   const label = state.shown[state.flavor]?.label;
   for (const button of $("presets").children) button.setAttribute("aria-pressed", String(button.textContent === label));
-  for (const text of $("about").children) {
-    text.hidden = text.dataset.example !== label || (text.dataset.syntax === "clj") !== (state.flavor === "clj");
-  }
-  $("btn-about").disabled = !label;
-  openAbout(false);
-}
-
-/** On a phone the text about the example lies over the code, until the reader closes it. */
-function openAbout(open) {
-  $("about").classList.toggle("is-open", open);
-  $("btn-about").setAttribute("aria-expanded", String(open));
-  $("btn-about").textContent = open ? "Close" : "About";
+  showAbout(label ?? null);
 }
 
 function showAs(preset) {
@@ -293,7 +286,6 @@ function renderPresets() {
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = preset.label;
-    if (preset.description) button.title = preset.description;
     button.addEventListener("click", () => {
       showCode();
       loadPreset(preset);
@@ -466,7 +458,6 @@ async function boot() {
     ...FLAVOR_KEYS.map((key) => [`flavor-${key}`, () => selectFlavor(key)]),
     ["btn-run", () => execute("run")],
     ["btn-compile", () => execute("compile")],
-    ["btn-about", () => openAbout($("btn-about").getAttribute("aria-expanded") !== "true")],
     ["btn-clear", () => setOutput("")],
   ]) {
     $(id).addEventListener("click", fn);

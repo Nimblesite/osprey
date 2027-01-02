@@ -25,16 +25,28 @@ async function run(page, expected) {
   await expect.poll(() => page.locator("#output-text").innerText()).toMatch(expected);
 }
 
-test("every Clojure example says what it is, that Osprey is strongly typed, and runs @safari", async ({ page }) => {
+/** The text about the example `name`, under its hovered button or, on a phone, behind About, says what Osprey does. */
+async function expectTyped(page, name, isMobile) {
+  const button = page.locator("#presets").getByRole("button", { name, exact: true });
+  if (isMobile) await page.getByRole("button", { name: "About", exact: true }).click();
+  else {
+    await page.mouse.move(0, 0);
+    await button.hover();
+  }
+  const about = page.locator("#about > :visible");
+  await expect(about).toHaveCount(1);
+  await expect(about).toContainText("Osprey is strongly typed, and Clojure does not change that");
+  await expect(about).toContainText("Change it:");
+  if (isMobile) await page.getByRole("button", { name: "Close", exact: true }).click();
+}
+
+test("every Clojure example says what it is, that Osprey is strongly typed, and runs @safari", async ({ page, isMobile }) => {
   test.setTimeout(scaledTimeout(90_000));
   const problems = await openClojure(page);
   await expect(page.locator("#presets button")).toHaveText(["SQLite database", ...Object.keys(EXAMPLES)]);
   for (const [name, printed] of Object.entries(EXAMPLES)) {
     await page.locator("#presets").getByRole("button", { name, exact: true }).click();
-    const about = page.locator("#about > :not([hidden])");
-    await expect(about).toHaveCount(1);
-    await expect(about).toContainText("Osprey is strongly typed, and Clojure does not change that");
-    await expect(about).toContainText("Change it:");
+    await expectTyped(page, name, isMobile);
     await run(page, printed);
   }
   expectNoProblems(problems);

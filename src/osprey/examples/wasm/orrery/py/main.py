@@ -6,6 +6,12 @@ from orrery import Back, Day, Days, Forward, MomentChosen, Planets, PlayPause, S
 from ui import Body, Large, Primary, Ui
 
 
+# The program starts here: a sky from `opening` on, moving at `pace`,
+# with `about` and `controls` under it.
+def program():
+    return skyApp(opening(), pace(), about, controls)
+
+
 # The day the sky opens on, from 1800 to 2050, and how many days pass in a second.
 def opening():
     return Day(year=2027, month=1, date=1)

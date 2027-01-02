@@ -7,6 +7,7 @@ const DAY = /\d{1,2} [A-Z][a-z]+ \d{4}/;
 const MS_PER_DAY = 86_400_000;
 // The scene is 900 by 640 units with the Sun in the middle. Neptune is straight to its right as 2027 starts.
 const SCENE_WIDTH = 900;
+const SCENE_HEIGHT = 640;
 const SUN = { x: 450, y: 320 };
 const NEPTUNE = { from: 301, angle: -0.04, perDay: (2 * Math.PI) / 60_190 };
 
@@ -14,6 +15,15 @@ const NEPTUNE = { from: 301, angle: -0.04, perDay: (2 * Math.PI) / 60_190 };
 async function neptuneAt(host) {
   const angle = NEPTUNE.angle - ((await shownDay(host) - Date.UTC(2027, 0, 1)) / MS_PER_DAY) * NEPTUNE.perDay;
   return { x: SUN.x + NEPTUNE.from * Math.cos(angle), y: SUN.y + NEPTUNE.from * Math.sin(angle) };
+}
+
+/** Where a point of the scene is on the page: the whole scene is in the middle of the room over the words. */
+async function skyPlace(page, host) {
+  const pane = await page.frameLocator("#ferroui-host iframe").locator("canvas").first().boundingBox();
+  const room = (await host.getByText(DAY).first().boundingBox()).y - pane.y - 10;
+  const unit = Math.min(pane.width / SCENE_WIDTH, room / SCENE_HEIGHT);
+  const [left, top] = [(pane.width - SCENE_WIDTH * unit) / 2, (room - SCENE_HEIGHT * unit) / 2];
+  return ({ x, y }) => [pane.x + left + x * unit, pane.y + top + y * unit];
 }
 
 const shownDay = async (host) => Date.parse(`${DAY.exec(await host.innerText())[0]} UTC`);
@@ -75,18 +85,33 @@ test("the playground opens on Orrery, whose planets move, stop and go where its 
   expectNoProblems(problems);
 });
 
+for (const [width, height] of [[1440, 900], [1280, 620], [1000, 1100], [390, 844]]) {
+  test(`all of Orrery fits a ${width} by ${height} window, and nothing in it scrolls @safari`, async ({ page, isMobile }) => {
+    await page.setViewportSize({ width, height });
+    const { host } = await openOrrery(page);
+    await clickControl(page, host, "Pause");
+    const pane = await page.locator("#ferroui-host").boundingBox();
+    const last = host.getByLabel("Speed").or(host.getByText("30 days a second")).last();
+    const box = await last.boundingBox();
+    expect(box.y + box.height, "the lowest control ends inside the app").toBeLessThanOrEqual(pane.y + pane.height);
+    expect((await host.getByText(DAY).first().boundingBox()).y - pane.y, "the sky keeps its room").toBeGreaterThan(pane.height * 0.3);
+    await page.mouse.move(pane.x + pane.width / 2, pane.y + pane.height / 2);
+    if (!isMobile) await page.mouse.wheel(0, 400);
+    await page.waitForTimeout(300);
+    expect((await last.boundingBox()).y, "a wheel moves nothing").toBe(box.y);
+  });
+}
+
 test("pressing a planet in the sky follows it @safari", async ({ page }) => {
   test.setTimeout(scaledTimeout(90_000));
   const { problems, host } = await openOrrery(page);
   await expect(host).toContainText("Saturn is");
   await clickControl(page, host, "Pause");
-  const sky = await page.frameLocator("#ferroui-host iframe").locator("canvas").first().boundingBox();
-  const unit = sky.width / SCENE_WIDTH;
-  const neptune = await neptuneAt(host);
-  await page.mouse.click(sky.x + neptune.x * unit, sky.y + neptune.y * unit);
+  const place = await skyPlace(page, host);
+  await page.mouse.click(...place(await neptuneAt(host)));
   await expect(host).toContainText("Neptune is");
   await expect(host).toContainText("Found by arithmetic before anyone saw it.");
-  await page.mouse.click(sky.x + 20 * unit, sky.y + 20 * unit);
+  await page.mouse.click(...place({ x: 20, y: 20 }));
   await page.waitForTimeout(300);
   await expect(host, "empty sky keeps the planet followed").toContainText("Neptune is");
   expectNoProblems(problems);
@@ -224,12 +249,16 @@ test("Run covers the database with the spinner until the next one is there @safa
   await expect(totals).toContainText("SQLite gets the same totals.");
 });
 
+const aboutText = (page) => page.getByRole("region", { name: "About this example" });
+const exampleButton = (page, name) => page.locator("#presets").getByRole("button", { name, exact: true });
+
 test("the page is split down the middle, and says what Orrery is, which libraries it uses and how to change it", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openPlayground(page);
   const divider = await page.locator("#splitter").boundingBox();
   expect(Math.abs(divider.x + divider.width / 2 - 720), "the divider's distance from the middle").toBeLessThan(15);
-  const about = page.getByRole("region", { name: "About this example" });
+  const about = aboutText(page);
+  await exampleButton(page, "Orrery").hover();
   await expect(about).toContainText("Osprey Native");
   await expect(about).toContainText("Use other libraries:");
   await expect(about.getByRole("link", { name: "the package manager" })).toBeVisible();
@@ -237,7 +266,43 @@ test("the page is split down the middle, and says what Orrery is, which librarie
   expect(await overflow("#presets"), "every example's button is in view").toBeLessThanOrEqual(0);
   expect((await page.locator("#editor").boundingBox()).height, "the code keeps its room").toBeGreaterThan(400);
   await typeSource(page, 'print "mine"\n');
+  await page.mouse.move(0, 0);
   await expect(about, "the reader's own program has no such text").toBeHidden();
+});
+
+test("an example's text shows only under a hovered button, and moves and covers nothing else", async ({ page }) => {
+  await openPlayground(page);
+  const box = (selector) => page.locator(selector).first().boundingBox();
+  const [row, code, pane] = [await box(".playground-files"), await box("#editor"), await box(".playground-pane")];
+  await expect(aboutText(page)).toBeHidden();
+  expect(Math.abs(code.y - row.y - row.height), "nothing lies between the buttons and the code").toBeLessThan(2);
+  for (const name of ["Orrery", "Call a library", "Effects & match"]) {
+    await exampleButton(page, name).hover();
+    await expect(page.locator("#about > :visible")).toHaveAttribute("data-example", name);
+    const text = await box("#about");
+    expect(text.y, "it covers no button").toBeGreaterThanOrEqual(row.y + row.height);
+    expect(text.x + text.width, "it stays on its side of the divider").toBeLessThanOrEqual(pane.x + pane.width);
+    expect(await box("#editor"), "the code does not move").toEqual(code);
+  }
+  await expectSource(page, /Orrery/);
+  await page.mouse.move(pane.x + 300, pane.y + pane.height - 20);
+  await expect(aboutText(page)).toBeHidden();
+});
+
+test("an example's text stays while the mouse is on it, shows for the keyboard, and Escape puts it away", async ({ page }) => {
+  await openPlayground(page);
+  await exampleButton(page, "Orrery").hover();
+  const link = aboutText(page).getByRole("link", { name: "the package manager" });
+  await link.hover();
+  await page.waitForTimeout(600); // longer than the text takes to go
+  await expect(link).toBeVisible();
+  await page.mouse.move(0, 0);
+  await expect(link).toBeHidden();
+  await exampleButton(page, "Orrery").focus();
+  await page.keyboard.press("Tab");
+  await expect(aboutText(page)).toContainText("Sales that you can query.");
+  await page.keyboard.press("Escape");
+  await expect(aboutText(page)).toBeHidden();
 });
 
 test("on a phone About opens the text over the code, and Close gives the code back @safari", async ({ page }) => {

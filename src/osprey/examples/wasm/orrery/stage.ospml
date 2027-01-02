@@ -1,5 +1,5 @@
-// Orrery as the playground shows it: its engine, with the opening day, the words and the controls of the main file beside
-// this one, which there is in every syntax.
+// Orrery as the playground shows it: `skyApp` is its engine with the opening day, the pace, the words and the controls that
+// the main file's `program` gives it. There is a main file in every syntax.
 namespace app
 
 import orrery::App
@@ -8,12 +8,10 @@ import orrery::Voyage
 import ui::Keyed
 import ui::Ui
 
-initial () = Voyage::hurry (Voyage::start (orrery::Days::since (opening ())), pace ())
-
 // The animated sky, then the words and the controls under it.
 root () = Ui::column [Ui::slot "sky", Ui::slot "about", Ui::slot "controls"]
 
-regions (_, store, frames, _) =
+regions (about, controls, store, frames) =
     handle static Signal<orrery::Sky>
         read => store.sky
     [
@@ -23,6 +21,7 @@ regions (_, store, frames, _) =
     Keyed::region (frames, "root", [], root)
     ]
 
-program () =
+skyApp (day, speed, about, controls) =
     orrery = App::program ()
-    orrery(programInit = \_ => Voyage::settled (initial ()), programRender = regions)
+    first = Voyage::hurry (Voyage::start (orrery::Days::since day), speed)
+    orrery(programInit = \_ => Voyage::settled first, programRender = \(_, store, frames, _) => regions (about, controls, store, frames))

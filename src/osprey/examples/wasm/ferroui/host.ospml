@@ -1,7 +1,17 @@
-// [FERROUI-WASM] Runs the counter of the main file beside this one, which there is in every syntax: its `view` is a frame of
-// @osprey/ferroui elements, each click is a message for its `respond`, and the page's FerroUI host (../ferroui-host.mjs) runs
+// [FERROUI-WASM] Runs the `program` of the main file beside this one, which there is in every syntax: its view is a frame of
+// @osprey/ferroui elements, each click is a message for its answer, and the page's FerroUI host (../ferroui-host.mjs) runs
 // FerroUI's C ABI in the browser.
 namespace counter
+
+(** A counter: the count it starts at, what it shows for a count, and the next count after a message. *)
+type Counter V M =
+    counterStart : int
+    counterView : int -> V
+    counterAnswer : (M, int) -> int
+
+counterApp (start, view, respond) = Counter(counterStart = start, counterView = view, counterAnswer = respond)
+
+drawing () = (program ()).counterView count
 
 (** Hands the next count to the cell below. *)
 effect Keep
@@ -11,10 +21,10 @@ effect Keep
 effect Queue
     queue : List<int> => Unit
 
-mut count = 0
+mut count = (program ()).counterStart
 mut pending = []
 
-shown () = match ferroviews::render (view count)
+shown () = match ferroviews::render (drawing ())
     Success _ => 0
     Error _ => 1
 
@@ -34,8 +44,8 @@ queued tags =
 // Tag 0 starts the application; any other tag is the event of an element's attribute.
 answered tag = match tag == 0
     true => shown ()
-    false => match ferroviews::messageAt (view count, tag)
-        Success msg => kept (respond (msg, count))
+    false => match ferroviews::messageAt (drawing (), tag)
+        Success msg => kept ((program ()).counterAnswer (msg, count))
         Error _ => 1
 
 // FerroUI's dispatcher only records the tag: a C callback must terminate ([ERR-DEADLINE]) and drawing may not.
