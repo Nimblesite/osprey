@@ -1,13 +1,13 @@
 // Every syntax of the playground has the same examples with the same results [WASM-BROWSER-COMPILER] [FERROUI-WASM-NATIVE].
-const { test, expect, scaledTimeout, expectSource } = require("./helpers");
+const { test, expect, scaledTimeout, expectSource, typeSource, editorValue } = require("./helpers");
 const { openPlayground, runOnFerroUi, accessibleApp, clickControl, expectNoProblems } = require("./ferroui");
 
 const SHARED = ["Orrery", "SQLite database", "Counter app", "Hello", "Language tour", "Test with fakes", "Effects & match", "Call the page", "Call a library"];
 const SYNTAXES = {
-  ml: { file: "main.ospml", own: /^controls deck = Ui::column \[$/m },
-  dart: { file: "main.dart", own: /^controls\(deck\) => Ui\.column\(\[$/m },
-  osp: { file: "main.osp", own: /^fn controls\(deck\) = Ui::column\(\[$/m },
-  py: { file: "main.py", own: /^def controls\(deck\):$/m },
+  ml: { file: "main.ospml", own: /^controls deck = Ui::column \[$/m, start: /^main \(\) = showInPage \(.+\)$/m },
+  dart: { file: "main.dart", own: /^controls\(deck\) => Ui\.column\(\[$/m, start: /^void main\(\) => showInPage\(.+\);$/m },
+  osp: { file: "main.osp", own: /^fn controls\(deck\) = Ui::column\(\[$/m, start: /^fn main\(\) = showInPage\(.+\)$/m },
+  py: { file: "main.py", own: /^def controls\(deck\):$/m, start: /^def main\(\):\n    return showInPage\(.+\)$/m },
 };
 
 const choose = (page, name) => page.locator("#presets").getByRole("button", { name, exact: true }).click();
@@ -23,6 +23,8 @@ async function openIn(page, syntax) {
 async function printed(page, name, text, place = "#output-text") {
   await choose(page, name);
   await expect(page.locator('#presets [aria-pressed="true"]'), "the open example is the one marked").toHaveText(name);
+  await page.mouse.move(0, 0);
+  await page.locator("#presets").getByRole("button", { name, exact: true }).hover();
   await expect(page.locator("#about > :visible"), "one text says what it is").toHaveCount(1);
   await expect(page.locator("#about > :visible")).toContainText(/Change it: .*Run/);
   await page.locator("#btn-run").click();
@@ -30,7 +32,16 @@ async function printed(page, name, text, place = "#output-text") {
   await expect(page.locator(place), name).toContainText(text, { timeout: scaledTimeout(30_000) });
 }
 
-for (const [syntax, { file, own }] of Object.entries(SYNTAXES)) {
+/** The code on show is where the open app starts: without its `main`, no app starts. */
+async function expectStartsIn(page, file, start) {
+  await expectSource(page, start);
+  await typeSource(page, (await editorValue(page)).replace(start, ""));
+  await page.locator("#btn-run").click();
+  await expect(page.locator("#ferroui-status")).toHaveText("This program drew nothing. What it printed is in the Output tab.", { timeout: scaledTimeout(60_000) });
+  await expect(page.locator("#ferroui-host iframe"), "no app starts").toHaveCount(0);
+}
+
+for (const [syntax, { file, own, start }] of Object.entries(SYNTAXES)) {
   test(`${file} opens on Orrery, written in its own syntax, and it runs`, async ({ page }) => {
     test.setTimeout(scaledTimeout(90_000));
     const problems = await openIn(page, syntax);
@@ -43,9 +54,11 @@ for (const [syntax, { file, own }] of Object.entries(SYNTAXES)) {
     await clickControl(page, host, "Pause");
     await expect(host.getByRole("button", { name: "Play", exact: true })).toBeAttached();
     expectNoProblems(problems);
+    await expectStartsIn(page, file, start);
   });
 
   test(`${file} keeps every control of Orrery on a phone's screen`, async ({ page }) => {
+    test.setTimeout(scaledTimeout(90_000));
     await page.setViewportSize({ width: 390, height: 844 });
     await openIn(page, syntax);
     await expectSource(page, own);
@@ -66,6 +79,7 @@ for (const [syntax, { file, own }] of Object.entries(SYNTAXES)) {
     const problems = await openIn(page, syntax);
     await choose(page, "Counter app");
     await expectSource(page, /Osprey on FerroUI/);
+    await expectSource(page, start);
     await expect(page.locator("#source-filename")).toHaveText(file);
     await runOnFerroUi(page);
     const host = await accessibleApp(page);

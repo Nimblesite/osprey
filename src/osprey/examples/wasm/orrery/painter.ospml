@@ -1,5 +1,5 @@
-// [FERROUI-WASM-SCENE] A scene ([UI-SCENE] of Osprey Native) painted by a FerroUI control: the control is as wide as its
-// place, keeps the scene's shape, and draws the primitives from the back layer to the front through FerroUI's C ABI.
+// [FERROUI-WASM-SCENE] A scene ([UI-SCENE] of Osprey Native) painted by a FerroUI control: the control fills its
+// place, fits the whole scene into the middle of it, and draws the primitives from the back layer to the front through FerroUI's C ABI.
 namespace painter
 
 import ferro::Ferro
@@ -24,8 +24,14 @@ module Painter
     (** Nothing to paint. *)
     export blank = Painting(paintWidth = 1.0, paintHeight = 1.0, paintShapes = [])
 
-    // The size of one scene unit on `object`, in points.
-    unit (painting, object) = over (ferroui::ferro_layout_bounds_width object, painting.paintWidth)
+    wide object = ferroui::ferro_layout_bounds_width object
+    high object = ferroui::ferro_layout_bounds_height object
+
+    // The size of one scene unit on `object`, in points: the largest that fits both ways.
+    unit (painting, object) = min (over (wide object, painting.paintWidth)) (over (high object, painting.paintHeight))
+
+    // The space before a scene `size` points long in the middle of `room`.
+    before (room, size) = (room - size) * 0.5
 
     ellipse (context, x, y, radius, color) = ferroui::ferro_draw_ellipse (context, x - radius, y - radius, radius * 2.0, radius * 2.0, fill color, 0)
 
@@ -54,14 +60,14 @@ module Painter
     (** Paints `painting` on the control `object` into the drawing `context` of its render callback. *)
     export paint (painting, object, context) =
         scale = unit (painting, object)
-        _ = ferroui::ferro_draw_push_clip (context, 0.0, 0.0, painting.paintWidth * scale, painting.paintHeight * scale)
-        _ = ferroui::ferro_draw_push_transform (context, scale, 0.0, 0.0, scale, 0.0, 0.0)
+        _ = ferroui::ferro_draw_push_clip (context, 0.0, 0.0, wide object, high object)
+        _ = ferroui::ferro_draw_push_transform (context, scale, 0.0, 0.0, scale, before (wide object, painting.paintWidth * scale), before (high object, painting.paintHeight * scale))
         _ = foldList (painting.paintShapes, 0, \(_, primitive) => shape (context, primitive))
         _ = ferroui::ferro_draw_pop context
         ferroui::ferro_draw_pop context
 
-    (** Gives the control the whole `width` offered and the height that keeps the scene's shape. *)
-    export measure (painting, width) = ferroui::ferro_layout_result (width, over (width * painting.paintHeight, painting.paintWidth))
+    (** Asks for no room of its own: the scene takes what the rest of the page leaves. *)
+    export measure () = ferroui::ferro_layout_result (0.0, 0.0)
 
     (** Registers the scene control: its class, whose callbacks the host sets, since C takes only a function named in place. *)
     export registered () =
@@ -86,5 +92,12 @@ module Painter
         _ = Ferro::number ("Painted", turn)
         Ferro::close ()
 
-    (** A point of the control in scene units. *)
-    export located (painting, object, value) = over (value, unit (painting, object))
+    (** How far across the scene, in its units, `x` points across the control is. *)
+    export across (painting, object, x) =
+        scale = unit (painting, object)
+        over (x - before (wide object, painting.paintWidth * scale), scale)
+
+    (** How far down the scene, in its units, `y` points down the control is. *)
+    export down (painting, object, y) =
+        scale = unit (painting, object)
+        over (y - before (high object, painting.paintHeight * scale), scale)

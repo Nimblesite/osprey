@@ -4,7 +4,8 @@ name = "ferroui-counter-py"
 source_roots = ["../host.ospml", "main.py", "../../../../packages/ferroui/src"]
 python_sources = ["main.py"]
 default_namespace = "counter"
-entry = "../host.ospml"
+entry = "main.py"
+host = "../host.ospml"
 
 [modules]
 allow_wildcard_imports = false

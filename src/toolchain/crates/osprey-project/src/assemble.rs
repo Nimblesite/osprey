@@ -20,13 +20,13 @@ pub(crate) fn assemble<S: Borrow<SourceFile>>(
         }]);
     }
     let (rebased, metadata, mut errors) = rebase(sources);
-    let entry_source = choose_entry(config, &rebased, &metadata, &mut errors);
+    let cell_sources = choose_cell_sources(config, &rebased, &metadata, &mut errors);
     let contributions = contribution::extract(config, &rebased);
-    let (graph, mut collection_errors) = collect::collect(&contributions, &metadata, entry_source);
+    let (graph, mut collection_errors) = collect::collect(&contributions, &metadata, cell_sources);
     errors.append(&mut collection_errors);
     let (scopes, mut import_errors) = imports::build(config, &contributions, &graph, &metadata);
     errors.append(&mut import_errors);
-    let Some(entry_source) = entry_source else {
+    let [Some(entry_source), _] = cell_sources else {
         return Err(errors);
     };
     let flatten = |transparent| {
@@ -154,17 +154,7 @@ fn choose_entry(
     // ill-formed whether or not it is the one selected.
     report_entry_conflicts(sources, metadata, errors);
     if let Some(configured) = &config.entry {
-        let resolved = crate::paths::canonical(config.directory.join(configured)).ok();
-        let candidates = metadata
-            .iter()
-            .filter(|source| match &resolved {
-                Some(entry) => {
-                    crate::paths::canonical(&source.path).is_ok_and(|path| path == *entry)
-                }
-                None => source.path == *configured || source.path.ends_with(configured),
-            })
-            .map(|source| source.index)
-            .collect::<Vec<_>>();
+        let candidates = named_sources(config, configured, metadata);
         return unique_entry(&candidates, configured.to_string_lossy().as_ref(), errors);
     }
     let mains = selected_sources(sources, |source| {
@@ -218,32 +208,72 @@ fn selected_sources(sources: &[SourceFile], selected: impl Fn(&SourceFile) -> bo
         .collect()
 }
 
+/// The sources whose file scopes may hold cells: the entry, then its host if it has one.
+fn choose_cell_sources(
+    config: &ProjectConfig,
+    sources: &[SourceFile],
+    metadata: &[SourceMetadata],
+    errors: &mut Vec<ProjectError>,
+) -> [Option<usize>; 2] {
+    let entry = choose_entry(config, sources, metadata, errors);
+    [entry, choose_host(config, metadata, errors)]
+}
+
+/// The sources at the path `configured` names in the manifest.
+fn named_sources(
+    config: &ProjectConfig,
+    configured: &Path,
+    metadata: &[SourceMetadata],
+) -> Vec<usize> {
+    let resolved = crate::paths::canonical(config.directory.join(configured)).ok();
+    metadata
+        .iter()
+        .filter(|source| match &resolved {
+            Some(named) => crate::paths::canonical(&source.path).is_ok_and(|path| path == *named),
+            None => source.path == *configured || source.path.ends_with(configured),
+        })
+        .map(|source| source.index)
+        .collect()
+}
+
+/// The source `[project].host` names, which may hold cells beside the entry ([MODULES-HOST-SOURCE]).
+fn choose_host(
+    config: &ProjectConfig,
+    metadata: &[SourceMetadata],
+    errors: &mut Vec<ProjectError>,
+) -> Option<usize> {
+    let configured = config.host.as_deref()?;
+    let candidates = named_sources(config, configured, metadata);
+    unique_source("host", &candidates, &configured.to_string_lossy(), errors)
+}
+
 fn unique_entry(
     candidates: &[usize],
     description: &str,
     errors: &mut Vec<ProjectError>,
 ) -> Option<usize> {
-    match candidates {
-        [entry] => Some(*entry),
-        [] => {
-            errors.push(ProjectError {
-                message: format!("entry source `{description}` was not found"),
-                path: None,
-                line: None,
-                column: None,
-            });
-            None
-        }
-        _ => {
-            errors.push(ProjectError {
-                message: format!("entry source `{description}` is ambiguous"),
-                path: None,
-                line: None,
-                column: None,
-            });
-            None
-        }
-    }
+    unique_source("entry", candidates, description, errors)
+}
+
+/// The one candidate for the source that has the part `role` in the project.
+fn unique_source(
+    role: &str,
+    candidates: &[usize],
+    description: &str,
+    errors: &mut Vec<ProjectError>,
+) -> Option<usize> {
+    let problem = match candidates {
+        [source] => return Some(*source),
+        [] => "was not found",
+        _ => "is ambiguous",
+    };
+    errors.push(ProjectError {
+        message: format!("{role} source `{description}` {problem}"),
+        path: None,
+        line: None,
+        column: None,
+    });
+    None
 }
 
 pub(crate) fn has_namespace_main(statements: &[Stmt]) -> bool {

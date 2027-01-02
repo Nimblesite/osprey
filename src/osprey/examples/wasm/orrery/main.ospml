@@ -8,6 +8,10 @@ import orrery::Say
 import orrery::Voyage
 import ui::Ui
 
+// The program starts here: a sky from `opening` on, moving at `pace`,
+// with `about` and `controls` under it.
+main () = showInPage (skyApp (opening (), pace (), about, controls))
+
 // The day the sky opens on, from 1800 to 2050, and how many days pass in a second.
 opening () = orrery::Day(year = 2027, month = 1, date = 1)
 pace () = 30

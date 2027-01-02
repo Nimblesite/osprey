@@ -1,4 +1,4 @@
-// [FERROUI-WASM-NATIVE] Osprey Native in a web page: runs the application of main.ospml on FerroUI's browser library. Each
+// [FERROUI-WASM-NATIVE] Osprey Native in a web page: the `main` of main.ospml hands its application to `showInPage`, which runs it on FerroUI's browser library. Each
 // view is written as one FerroUI frame, scenes by painter.ospml and every other control by @osprey/ferroui-native. FerroUI's
 // callbacks only record what happened, since a C callback must terminate ([ERR-DEADLINE]); the page then calls
 // `osprey_web_dispatch`, which answers.
@@ -6,6 +6,8 @@ namespace app
 
 import ferro::Ferro
 import ferro::Nodes
+import orrery::App
+import orrery::Voyage
 import painter::Painter
 import ui::Hosting
 import ui::Lists
@@ -25,11 +27,13 @@ type Heard =
 
 (** The cells below: the surface, how the frame drawn last answers, what waits for an answer, and the frames drawn. *)
 effect Cells
+    run : ui::Program<orrery::Store, orrery::Act> => Unit
     hold : ui::Surface<orrery::Store, orrery::Act> => Unit
     route : (Heard -> int) => Unit
     queue : List<Heard> => Unit
 
-mut held = Surfaces::idle (initial ())
+mut running = App::program ()
+mut held = Surfaces::idle (Voyage::start 0.0)
 mut answer = unheard
 mut pending = []
 mut drawn = 0
@@ -74,29 +78,51 @@ padded writing =
     _ = Ferro::text ("Margin", "20,0,20,0")
     writing
 
-// One row of the page: a scene across its whole width, or controls inset from its edges.
-row (writing, n) = match n
+scene n = match n
+    ui::Scene _ _ _ _ _ _ _ _ => true
+    _ => false
+
+// One control, inset from the page's edges.
+control (writing, n) =
+    after = Nodes::node (padded writing, n)
+    _ = Ferro::close ()
+    after
+
+// A scene, in whatever room the controls leave.
+scenery (writing, n) = match n
     ui::Scene width height _ _ primitives play _ _ =>
         placed (Painter::painting (width, height, primitives))
         _ = Painter::write (toFloat drawn)
         writing(writingIssued = listAppend writing.writingIssued (ferro::Issued(issuedBinding = ui::SceneInput(action = play), issuedReading = ferro::Read)))
-    _ =>
-        after = Nodes::node (padded writing, n)
-        _ = Ferro::close ()
-        after
+    _ => writing
 
-page (regions, theme) =
-    _ = Ferro::begin ()
+// Opens FerroUI's elements down to the panel whose last child fills it, dark and edge to edge.
+backdrop () =
     _ = Ferro::open ("Window", 1)
     _ = Ferro::open ("ThemeVariantScope", 0)
     _ = Ferro::text ("RequestedThemeVariant", "Dark")
     _ = Ferro::open ("Border", 0)
     _ = Ferro::text ("Background", "#050710")
-    _ = Ferro::open ("ScrollViewer", 0)
+    Ferro::open ("DockPanel", 0)
+
+// The controls one under another, at the bottom.
+desk (writing, shownRows) =
     _ = Ferro::open ("StackPanel", 0)
-    _ = Ferro::number ("Spacing", 14.0)
-    written = foldList (rows (regions, ui::Slot(key = Surfaces::rootKey)), ferro::Writing(writingIssued = [], writingRegions = regions, writingLook = Nodes::look (night theme)), row)
-    _ = foldList ([1, 2, 3, 4, 5], 0, \(_, _) => Ferro::close ())
+    _ = Ferro::text ("DockPanel.Dock", "Bottom")
+    _ = Ferro::text ("Margin", "0,10,0,16")
+    _ = Ferro::number ("Spacing", 10.0)
+    after = foldList (filterList (shownRows, \n => scene n == false), writing, control)
+    _ = Ferro::close ()
+    after
+
+// The controls keep their height and the scene fills the rest, so the page fits its window without scrolling.
+page (regions, theme) =
+    _ = Ferro::begin ()
+    _ = backdrop ()
+    shownRows = rows (regions, ui::Slot(key = Surfaces::rootKey))
+    blank = ferro::Writing(writingIssued = [], writingRegions = regions, writingLook = Nodes::look (night theme))
+    written = foldList (shownRows, desk (blank, shownRows), scenery)
+    _ = foldList ([1, 2, 3, 4], 0, \(_, _) => Ferro::close ())
     match Ferro::commit ()
         Error problem => Error(message = problem)
         Success _ => Success(value = written.writingIssued)
@@ -108,8 +134,7 @@ stepped work =
 
 shown surface =
     store = surface.surfaceSession.sessionStore
-    application = program ()
-    match page (application.programRender (store, store, [], []), application.programTheme store)
+    match page (running.programRender (store, store, [], []), running.programTheme store)
         Error problem => refused problem
         Success issued => kept (surface, issued)
 
@@ -127,6 +152,7 @@ counted () =
 
 kept (surface, issued) =
     handle Cells
+        run next => running := next
         hold next => held := next
         route next => answer := next
         queue next => pending := next
@@ -152,10 +178,11 @@ meant (issued, heard) = match heard
 
 answered (issued, heard) = match meant (issued, heard)
     Error problem => refused problem
-    Success message => shown (stepped (\() => Surfaces::deliver (held, program (), 0, message)))
+    Success message => shown (stepped (\() => Surfaces::deliver (held, running, 0, message)))
 
 queued events =
     handle Cells
+        run next => running := next
         hold next => held := next
         route next => answer := next
         queue next => pending := next
@@ -170,19 +197,19 @@ ticked (_token, elapsed) =
     0
 
 pressed (_data, object, kind, x, y, _button) =
-    press = Pressed(pressX = Painter::located (painting, object, x), pressY = Painter::located (painting, object, y))
+    press = Pressed(pressX = Painter::across (painting, object, x), pressY = Painter::down (painting, object, y))
     queued (if toInt kind == pointerPress => listAppend pending press else pending)
     toInt32 0
 
 painted (_data, object, context) = Painter::paint (painting, object, context)
 
-measured (_data, _object, width, _height, _outWidth, _outHeight) = Painter::measure (painting, width)
+measured (_data, _object, _width, _height, _outWidth, _outHeight) = Painter::measure ()
 
 faultless attempt = match attempt
     Success code => code
     Error fault => refused "arithmetic fault ${toString fault.kind}"
 
-opened () = shown (stepped (\() => Hosting::opened (held, program (), 0, 0, "web", "", true)))
+opened () = shown (stepped (\() => Hosting::opened (held, running, 0, 0, "web", "", true)))
 
 // Tag 0 is FerroUI's start; every other event goes to the frame drawn last.
 settled heard = match heard
@@ -204,4 +231,12 @@ osprey_web_dispatch (_ : string) =
     queued []
     foldList (heard, 0, \(_, event) => faultless (try (settled event)))
 
-main () = ferroui::run (ferroui::ferro_frame_dispatcher delivered)
+(** Runs `application` in the page: FerroUI starts, and every event of the page goes to `delivered`. *)
+showInPage application =
+    handle Cells
+        run next => running := next
+        hold next => held := next
+        route next => answer := next
+        queue next => pending := next
+    perform Cells.run application
+    ferroui::run (ferroui::ferro_frame_dispatcher delivered)

@@ -126,8 +126,9 @@ pipeline  sum even^2 in [1,40) = {crunched}  {badge(tier(crunched))}
 {widths()}"""
 
 
-match attempt(report):
-    case Success(value=text):
-        print(text)
-    case Error(message=_):
-        print("arithmetic fault")
+def main():
+    match attempt(report):
+        case Success(value=text):
+            print(text)
+        case Error(message=_):
+            print("arithmetic fault")

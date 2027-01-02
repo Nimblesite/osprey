@@ -438,16 +438,16 @@ impl Resolver<'_> {
             return;
         }
         if matches!(statement, Stmt::Let { mutable: true, .. })
-            && context.source == self.entry_source
+            && self.holds_cells(context.source)
             && context.module.is_empty()
         {
             let mut rewritten = statement.clone();
-            self.rewrite_entry_statement(&mut rewritten, context);
+            self.rewrite_cell(&mut rewritten, context);
             self.entry_prologue.push(rewritten);
         }
     }
 
-    fn rewrite_entry_statement(&mut self, statement: &mut Stmt, context: &Context) {
+    pub(crate) fn rewrite_entry_statement(&mut self, statement: &mut Stmt, context: &Context) {
         let mut locals = std::mem::take(&mut self.entry_locals);
         self.rewrite_local_statement(statement, context, &mut locals);
         self.entry_locals = locals;

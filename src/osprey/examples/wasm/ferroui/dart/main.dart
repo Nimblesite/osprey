@@ -3,6 +3,9 @@
 // A counter painted by FerroUI: the view is a list of elements, and each click sends a message to `respond`.
 import 'names.dart' as Ferro;
 
+// The program starts here: a count from 0, drawn by `view`, and changed by `respond` at each click.
+void main() => showInPage(counterApp(0, view, respond));
+
 enum Msg { add, reset }
 
 view(int n) => Ferro.window([Ferro.title('Osprey on FerroUI')], [

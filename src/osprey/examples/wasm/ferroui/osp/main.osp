@@ -1,6 +1,9 @@
 // A counter painted by FerroUI: the view is a list of elements, and each click sends a message to `respond`.
 namespace counter;
 
+// The program starts here: a count from 0, drawn by `view`, and changed by `respond` at each click.
+fn main() = showInPage(counterApp(0, view, respond))
+
 type Msg = Add | Reset
 
 fn view(n) = ferroviews::window([ferroviews::title("Osprey on FerroUI")], [

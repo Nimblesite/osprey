@@ -112,6 +112,19 @@ pub(crate) struct ProjectGraph {
     pub annotations: BTreeMap<SymbolKey, SignatureItem>,
     pub namespaces: BTreeMap<String, BTreeSet<usize>>,
     pub implementations: BTreeMap<SymbolKey, Stmt>,
+    /// The entry source and its host, whose file scopes may hold handler-owned cells
+    /// ([MODULES-FILE-SCOPE-BINDING], [MODULES-HOST-SOURCE]).
+    pub cell_sources: [Option<usize>; 2],
+}
+
+impl ProjectGraph {
+    /// An empty graph of a project whose `cell_sources` may hold cells.
+    pub(crate) fn holding(cell_sources: [Option<usize>; 2]) -> Self {
+        Self {
+            cell_sources,
+            ..Self::default()
+        }
+    }
 }
 
 #[cfg(test)]

@@ -16,6 +16,8 @@ mod entry_cells;
 mod example_rule_levels;
 #[path = "project_suite/generic_effect_resolution.rs"]
 mod generic_effect_resolution;
+#[path = "project_suite/host_cells.rs"]
+mod host_cells;
 #[path = "project_suite/library_entry.rs"]
 mod library_entry;
 #[path = "project_suite/math_sources.rs"]

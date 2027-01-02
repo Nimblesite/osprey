@@ -4,7 +4,8 @@ name = "ferroui-counter-dart"
 source_roots = ["../host.ospml", "main.dart", "names.ospml", "../../../../packages/ferroui/src"]
 dart_sources = ["main.dart"]
 default_namespace = "counter"
-entry = "../host.ospml"
+entry = "main.dart"
+host = "../host.ospml"
 
 [modules]
 allow_wildcard_imports = false

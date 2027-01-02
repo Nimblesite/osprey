@@ -181,9 +181,11 @@ A program that uses [`@osprey/ferroui`](../../../src/osprey/packages/ferroui/NOT
 
 ## Osprey Native in a page [FERROUI-WASM-NATIVE]
 
-The playground opens on [Orrery](../../../src/osprey/examples/wasm/orrery/main.ospml), an [Osprey Native](https://github.com/Nimblesite/osprey-native) application, from the release pinned in `scripts/ci/fetch-flosprey.sh`. Its host, [`host.ospml`](../../../src/osprey/examples/wasm/orrery/host.ospml), writes each view as one FerroUI frame through `@osprey/ferroui-native`, and a timer delivers the display frames.
+The playground opens on [Orrery](../../../src/osprey/examples/wasm/orrery/main.ospml), an [Osprey Native](https://github.com/Nimblesite/osprey-native) application, from the release pinned in `scripts/ci/fetch-flosprey.sh`. Its host, [`host.ospml`](../../../src/osprey/examples/wasm/orrery/host.ospml), writes each view as one FerroUI frame through `@osprey/ferroui-native`, and a timer delivers the display frames. The `main` a reader sees is the program's: it hands the whole application to the host's `showInPage`. The host keeps the state between the page's events ([MODULES-HOST-SOURCE](../language/0025-ModulesAndNamespaces.md#host-source-modules-host-source)).
 
-[FERROUI-WASM-SCENE] `@osprey/ferroui-native` draws no scenes yet, so [`painter.ospml`](../../../src/osprey/examples/wasm/orrery/painter.ospml) registers a FerroUI control that paints them: rectangles, discs, strips and text, from the back layer to the front. Sprites and free paths are not painted yet.
+[PLAYGROUND-ENTRY-POINT] The code on show in the playground holds the entry point of every example, in every syntax: `main` in ML, Dart, Default and Python, and a `-main` that the file calls in Clojure. No file the reader cannot see has one. `tests/entry-points.spec.js` of the website holds every example to it.
+
+[FERROUI-WASM-SCENE] `@osprey/ferroui-native` draws no scenes yet, so [`painter.ospml`](../../../src/osprey/examples/wasm/orrery/painter.ospml) registers a FerroUI control that paints them: rectangles, discs, strips and text, from the back layer to the front. Sprites and free paths are not painted yet. The controls keep their height at the bottom of the page and the whole scene fits the room they leave, so the page never scrolls.
 
 ## Target Capability Checking [WASM-TARGET-CAPABILITIES]
 

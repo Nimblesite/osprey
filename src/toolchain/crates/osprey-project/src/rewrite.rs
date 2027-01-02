@@ -17,6 +17,20 @@ fn locals_with_type_parameters(type_params: &[TypeParam]) -> Locals {
 }
 
 impl Resolver<'_> {
+    /// Whether the file scope of `source` may hold cells ([MODULES-FILE-SCOPE-BINDING]).
+    pub(crate) fn holds_cells(&self, source: usize) -> bool {
+        self.graph.cell_sources.contains(&Some(source))
+    }
+
+    /// The host's cells are no locals of the entry, whose statements may not assign them.
+    pub(crate) fn rewrite_cell(&mut self, statement: &mut Stmt, context: &Context) {
+        if context.source == self.entry_source {
+            self.rewrite_entry_statement(statement, context);
+        } else {
+            self.rewrite_local_statement(statement, context, &mut Locals::default());
+        }
+    }
+
     #[expect(
         clippy::too_many_lines,
         reason = "declaration rewriting is an exhaustive canonical AST match"
@@ -197,14 +211,14 @@ impl Resolver<'_> {
         self.locate_since(site, context.source);
     }
 
-    /// Whether `key` is a file-scope cell of the entry source, assigned from
+    /// Whether `key` is a file-scope cell of the entry or its host, assigned from
     /// that source: its handler arms own it ([MODULES-FILE-SCOPE-BINDING]).
     fn entry_cell(&self, key: &SymbolKey, context: &Context) -> bool {
-        context.source == self.entry_source
+        self.holds_cells(context.source)
             && self.graph.declarations.get(key).is_some_and(|declaration| {
                 declaration.state_owner
                     && declaration.owner.is_empty()
-                    && declaration.source == self.entry_source
+                    && declaration.source == context.source
             })
     }
 

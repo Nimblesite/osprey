@@ -169,7 +169,7 @@ async function projectIn(folder, syntax, libraries) {
   const text = name => readFile(new URL(folder + name, repository), 'utf8');
   const beside = home ? await sourcesOf(folder + home, '') : [];
   const own = [...await sourcesOf(folder, ''), ...beside].filter(([name]) => !name.startsWith('main.'));
-  const manifest = (await text('osprey.toml')).replace(/^source_roots = .*$/m, roots);
+  const manifest = (await text('osprey.toml')).replace(/^source_roots = .*$/m, roots).replace(/^entry = .*$/m, `entry = "${main}"`);
   return [manifest, [[main, await text(home + main)], ...own, ...libraries]];
 }
 

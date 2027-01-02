@@ -33,17 +33,25 @@
 (def who (str "Osprey" " on " "WebAssembly"))
 (def rule "--------------------------------------")
 
-(println "OSPREY -> WebAssembly  ::  language tour
+(def title "OSPREY -> WebAssembly  ::  language tour
 ======================================
 effects  same logic, two worlds
   World A (real ledger):")
-(let [real (real-world)]
-  (println "  World B (mock ledger):")
-  (println (str "  -> realWorld returned " real ", dryRun returned " (dry-run))))
-(println rule)
-(println (str "pipeline  sum even^2 in [1,40) = " (crunch 40) "  " (badge (tier (crunch 40)))))
-(println (str "list      len " (count nums) ", contains 4 = " (boolean (some #{4} nums)) ", contains 9 = " (boolean (some #{9} nums))))
-(println (str "map       size " (count scores) ", has epic = " (contains? scores "epic")))
-(println (str "tiers     " (badge (tier 240)) " / " (badge (tier 80)) " / " (badge (tier 5))))
-(println rule)
-(println (str "wasm width fixes\n  " who "\n  length = " (count who) "\n  2 * 1500000000 = " (* 2 1500000000)))
+
+(defn worlds []
+  (println title)
+  (let [real (real-world)]
+    (println "  World B (mock ledger):")
+    (println (str "  -> realWorld returned " real ", dryRun returned " (dry-run)))))
+
+(defn -main []
+  (worlds)
+  (println rule)
+  (println (str "pipeline  sum even^2 in [1,40) = " (crunch 40) "  " (badge (tier (crunch 40)))))
+  (println (str "list      len " (count nums) ", contains 4 = " (boolean (some #{4} nums)) ", contains 9 = " (boolean (some #{9} nums))))
+  (println (str "map       size " (count scores) ", has epic = " (contains? scores "epic")))
+  (println (str "tiers     " (badge (tier 240)) " / " (badge (tier 80)) " / " (badge (tier 5))))
+  (println rule)
+  (println (str "wasm width fixes\n  " who "\n  length = " (count who) "\n  2 * 1500000000 = " (* 2 1500000000))))
+
+(-main)

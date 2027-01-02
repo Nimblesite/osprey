@@ -18,9 +18,10 @@ module.exports = defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: 0,
-  // Hosted Linux runners for this public repository have four cores; two workers
-  // left the suite at half the job's eight-minute budget.
-  workers: process.env.CI ? 4 : undefined,
+  // A hosted Linux runner has four cores and draws in software, where one running FerroUI app takes about one and a half.
+  workers: process.env.CI ? 2 : undefined,
+  // Twice Playwright's own on CI, as every wait inside a test is (`scaledTimeout`).
+  timeout: process.env.CI ? 60_000 : 30_000,
   reporter: process.env.CI ? [["github"], ["list"]] : "list",
   use: {
     baseURL: `http://localhost:${PORT}`,

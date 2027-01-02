@@ -21,7 +21,7 @@
     (>= revenue 150) "GROWING"
     :else "STARTER"))
 
-(println "::OSPREY-STUDIO|1
+(def schema "::OSPREY-STUDIO|1
 ::DDL
 CREATE TABLE sales (
   id      INTEGER PRIMARY KEY,
@@ -31,9 +31,8 @@ CREATE TABLE sales (
   price   INTEGER NOT NULL
 );
 ::SEED")
-(doseq [sale sales]
-  (println (insert-line sale)))
-(println "::END-SEED
+
+(def queries "::END-SEED
 ::QUERY|revenue_by_region|Revenue by region
 SELECT region, SUM(qty * price) AS revenue, SUM(qty) AS units
 FROM sales GROUP BY region ORDER BY revenue DESC;
@@ -50,10 +49,20 @@ FROM sales GROUP BY grade ORDER BY revenue DESC;
 SELECT id, product, region, qty, price, qty * price AS revenue
 FROM sales ORDER BY revenue DESC LIMIT 5;")
 
-(let [revenue (total (fn [sale] (* (:qty sale) (:price sale))))]
-  (println (str "::METRIC|total_revenue|" revenue))
-  (println (str "::METRIC|total_units|" (total :qty)))
-  (println (str "::METRIC|order_count|" (count sales)))
-  (println (str "::METRIC|premium_orders|" (count (filter (fn [sale] (>= (:price sale) 15)) sales))))
-  (println (str "::METRIC|revenue_tier|" (tier revenue))))
-(println "::END")
+(defn metrics []
+  (let [revenue (total (fn [sale] (* (:qty sale) (:price sale))))]
+    (println (str "::METRIC|total_revenue|" revenue))
+    (println (str "::METRIC|total_units|" (total :qty)))
+    (println (str "::METRIC|order_count|" (count sales)))
+    (println (str "::METRIC|premium_orders|" (count (filter (fn [sale] (>= (:price sale) 15)) sales))))
+    (println (str "::METRIC|revenue_tier|" (tier revenue)))))
+
+(defn -main []
+  (println schema)
+  (doseq [sale sales]
+    (println (insert-line sale)))
+  (println queries)
+  (metrics)
+  (println "::END"))
+
+(-main)

@@ -126,7 +126,8 @@ test('every make check in the PR workflows is planned, inside the step that runs
 
 test('checks that are not make targets run too: static analysis, browsers, the emulator and the containers', () => {
   for (const [pattern, directory] of [[/^cargo fmt .* --check$/, '.'], [/^cargo clippy .*-D warnings$/, '.'], [/^npm run lint$/, './src/toolchain/vscode-extension'],
-    [/^npm test -- --shard=1\/2$/, './src/toolchain/website'], [/^npm test -- --shard=2\/2$/, './src/toolchain/website']]) {
+    [/^npm test -- --shard=1\/3$/, './src/toolchain/website'], [/^npm test -- --shard=2\/3$/, './src/toolchain/website'],
+    [/^npm test -- --shard=3\/3$/, './src/toolchain/website']]) {
     assert.equal(find(pattern)?.directory, directory, String(pattern))
   }
 })
@@ -163,8 +164,8 @@ test('on a Mac every check that opens windows runs in the headless container, an
 
 test('the website suite gets its Flosprey fixture first, and the laid canaries run only in a throwaway checkout', () => {
   const fixture = commands.indexOf('bash scripts/ci/fetch-flosprey.sh')
-  const halves = ['1/2', '2/2'].map((half) => commands.indexOf(`npm test -- --shard=${half}`))
-  assert.ok(fixture >= 0 && halves.every((half) => fixture < half), 'both halves run, after the fixture')
+  const parts = ['1/3', '2/3', '3/3'].map((part) => commands.indexOf(`npm test -- --shard=${part}`))
+  assert.ok(fixture >= 0 && parts.every((part) => fixture < part), 'every part runs, after the fixture')
   assert.equal(commands.filter((command) => command.includes('docs/book check-examples')).length, 1, 'the book is checked once')
   const before = process.env.CI
   try {

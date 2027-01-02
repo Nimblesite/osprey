@@ -63,4 +63,4 @@ report () =
     mock = dryRun ()
     "  -> realWorld returned ${real}, dryRun returned ${mock}\n--------------------------------------\npipeline  sum even^2 in [1,40) = ${crunched}  ${badge (tier crunched)}\nlist      len ${listLength nums}, contains 4 = ${listContains (nums, 4)}, contains 9 = ${listContains (nums, 9)}\nmap       size ${mapLength scores}, has epic = ${mapContains (scores, "epic")}\ntiers     ${badge (tier 240)} / ${badge (tier 80)} / ${badge (tier 5)}\n--------------------------------------\nwasm width fixes\n  ${who}\n  length = ${length who}\n  2 * 1500000000 = ${2 * 1500000000}"
 
-print (try (report ()) ?: "arithmetic fault")
+main () = print (try (report ()) ?: "arithmetic fault")

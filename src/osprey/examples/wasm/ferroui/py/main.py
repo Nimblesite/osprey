@@ -4,6 +4,11 @@
 from ferroviews import button, content, margin, onClick, spacing, stackPanel, text, textBlock, title, window
 
 
+# The program starts here: a count from 0, drawn by `view`, and changed by `respond` at each click.
+def main():
+    return showInPage(counterApp(0, view, respond))
+
+
 @union
 class Msg:
     class Add:
