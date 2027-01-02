@@ -1789,13 +1789,13 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
 
       - name: Book structure and executable examples
-        if: matrix.shard == 1 && (steps.filter.outputs.book == 'true' || steps.filter.outputs.code == 'true')
+        if: matrix.shard == '1' && (steps.filter.outputs.book == 'true' || steps.filter.outputs.code == 'true')
         run: |
           make -C docs/book check
           make -C docs/book check-examples
 
       - name: Benchmark compiler fixture
-        if: matrix.shard == 1 && (steps.filter.outputs.benchmarks == 'true' || steps.filter.outputs.code == 'true')
+        if: matrix.shard == '1' && (steps.filter.outputs.benchmarks == 'true' || steps.filter.outputs.code == 'true')
         run: python3 -m unittest src.toolchain.benchmarks.test_merge_results.LspFixtureTests
 
       - name: Upload Playwright report on failure
