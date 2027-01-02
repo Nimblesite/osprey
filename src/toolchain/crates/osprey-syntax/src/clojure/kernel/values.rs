@@ -36,9 +36,13 @@ fn clj_fail(class: string, message: string) -> any =
     perform CljRaise.raise(CljThrown { class: class, message: message, data: clj_nil(), cause: clj_nil() })
 fn clj_arity(name: string, args: List<any>) -> any =
     clj_fail("ArityException", "Wrong number of args (${length(args)}) passed to: ${name}")
-fn clj_notNumber(value: any) -> any = clj_fail("ClassCastException", "${clj_kindName(value)} is not a number: ${clj_written(value)}")
+fn clj_notNumber(value: any) -> any = clj_notA("a number", value)
 fn clj_notA(wanted: string, value: any) -> any =
-    clj_fail("ClassCastException", "${clj_kindName(value)} is not ${wanted}: ${clj_written(value)}")
+    clj_fail(clj_wrongKind(value), "${clj_kindName(value)} is not ${wanted}: ${clj_written(value)}")
+fn clj_wrongKind(value: any) -> string = match value {
+    _v: CljNil => "NullPointerException"
+    _ => "ClassCastException"
+}
 fn clj_info(message: any, data: any, cause: any) -> any =
     CljThrown { class: "ExceptionInfo", message: message, data: data, cause: cause }
 fn clj_exception(class: string, message: any) -> any =

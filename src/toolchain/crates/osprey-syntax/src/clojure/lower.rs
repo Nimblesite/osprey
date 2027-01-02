@@ -123,22 +123,23 @@ impl<'a> Lowerer<'a> {
             Shape::Map(items) => {
                 self.refuse_duplicates(items.iter().step_by(2), "key");
                 let items = self.inners(items);
-                emit::kernel("table", vec![emit::list(items)])
+                emit::kernel("literalTable", vec![emit::list(items)])
             }
             Shape::Set(items) => {
                 self.refuse_duplicates(items.iter(), "value");
                 let items = self.inners(items);
-                emit::kernel("setOf", vec![emit::list(items)])
+                emit::kernel("literalSet", vec![emit::list(items)])
             }
             Shape::Regex(_) => self.unsupported(form.pos, "regular expressions here"),
             _ => literal(form),
         }
     }
 
+    /// Duplicates that can be read off the page. The runtime refuses those that only the values show.
     fn refuse_duplicates<'f>(&mut self, items: impl Iterator<Item = &'f Form>, what: &str) {
         let mut seen: Vec<&Shape> = Vec::new();
         for item in items {
-            if is_constant(&item.shape) && seen.contains(&&item.shape) {
+            if is_constant_throughout(&item.shape) && seen.contains(&&item.shape) {
                 self.report(
                     item.pos,
                     format!("This {what} is written twice. Remove one of them."),
@@ -361,6 +362,16 @@ fn is_constant(shape: &Shape) -> bool {
     )
 }
 
+/// A constant, or a collection of nothing else at any depth.
+fn is_constant_throughout(shape: &Shape) -> bool {
+    match shape {
+        Shape::Vector(items) | Shape::Map(items) | Shape::Set(items) => {
+            items.iter().all(|item| is_constant_throughout(&item.shape))
+        }
+        _ => is_constant(shape),
+    }
+}
+
 /// A form that is its own value.
 fn literal(form: &Form) -> Expr {
     match &form.shape {
@@ -382,8 +393,8 @@ pub(super) fn quoted(form: &Form) -> Expr {
         Shape::Symbol(name) => emit::kernel("symbol", vec![emit::text(name)]),
         Shape::List(items) => emit::kernel("listOf", vec![all(items)]),
         Shape::Vector(items) => emit::kernel("vector", vec![all(items)]),
-        Shape::Map(items) => emit::kernel("table", vec![all(items)]),
-        Shape::Set(items) => emit::kernel("setOf", vec![all(items)]),
+        Shape::Map(items) => emit::kernel("literalTable", vec![all(items)]),
+        Shape::Set(items) => emit::kernel("literalSet", vec![all(items)]),
         _ => literal(form),
     }
 }

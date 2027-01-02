@@ -202,6 +202,10 @@ nil
 "Divide by zero"
 ("long overflow" "long overflow" "long overflow" "long overflow" "long overflow" "long overflow")
 (:cast :cast :bounds :bounds :bounds :cast :argument :argument :state :argument :argument :arithmetic :cast :cast :argument :bounds :other :cast :cast :argument)
+(:null :null :null :null :null :null :null :null :null :null :null :null :null :null :null :argument :null)
+(#{1} :argument :argument :argument :argument {1 2} :argument 4)
+"Duplicate key: [1 \"x\"]" "Duplicate key: k"
+4 {[1] 1, [2] 2}
 "in"
 ["b" {:from "a"} "a"]
 "bad"

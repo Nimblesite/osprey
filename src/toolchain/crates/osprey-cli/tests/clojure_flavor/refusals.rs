@@ -61,13 +61,16 @@ const UNSUPPORTED: [(&str, &str); 31] = [
 ];
 
 /// Mistakes, each with its place and the whole message.
-const MISTAKES: [(&str, &str); 28] = [
+const MISTAKES: [(&str, &str); 31] = [
     ("(range)", "1:0: `range` is called with 0 arguments, but it takes 1, 2 or 3. Pass that many."),
     ("(repeat 1)", "1:0: `repeat` is called with 1 argument, but it takes 2. Pass that many."),
     ("(println 99999999999999999999)", "1:9: The integer literal `99999999999999999999` does not fit in a 64-bit `int`. Use a value in its range."),
     ("(println {:a 1 :a 2})", "1:15: This key is written twice. Remove one of them."),
     ("(println {:a})", "1:9: This map has a key without a value. Write a value after each key."),
     ("(println #{1 1})", "1:13: This value is written twice. Remove one of them."),
+    ("(println #{[1 \"a\"] [1 \"a\"]})", "1:19: This value is written twice. Remove one of them."),
+    ("(println {[1] :x\n [1] :y})", "2:1: This key is written twice. Remove one of them."),
+    ("(println #{{:a #{1}} {:a #{1}}})", "1:21: This value is written twice. Remove one of them."),
     ("(println (inc 1 2))", "1:9: `inc` is called with 2 arguments, but it takes 1. Pass that many."),
     ("(println (missing 1))", "1:9: Clojure cannot find `missing` here. Define it above this line, or check its spelling."),
     ("(println missing)", "1:9: Clojure cannot find `missing` here. Define it above this line, or check its spelling."),
@@ -93,7 +96,10 @@ const MISTAKES: [(&str, &str); 28] = [
 ];
 
 /// Errors only the running program can find: what it prints before it ends.
-const FAILURES: [(&str, &str); 8] = [
+const FAILURES: [(&str, &str); 11] = [
+    ("(println (+ nil 1))", "Execution error (NullPointerException): nil is not a number: nil"),
+    ("(println (let [a 1 b 1] #{a b}))", "Execution error (IllegalArgumentException): Duplicate key: 1"),
+    ("(println '{[1] 1 [1] 2})", "Execution error (IllegalArgumentException): Duplicate key: [1]"),
     ("(throw 1)", "Execution error (ClassCastException): An integer is not an exception: 1"),
     ("(first 5)", "Execution error (IllegalArgumentException): Don't know how to create ISeq from: 5"),
     (r#"(println (+ 1 "x"))"#, r#"Execution error (ClassCastException): A string is not a number: "x""#),

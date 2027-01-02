@@ -167,6 +167,36 @@ fn clj_keptKey(entries: Map<string, CljPair>, name: string, key: any) -> any = m
     Error { message: _ } => key
 }
 fn clj_setOf(items: List<any>) -> any = CljSet { members: foldList(items, Map(), |out: Map<string, any>, item| => clj_withMember(out, item)) }
+// A map or set the program writes out: two equal keys are a mistake there, where `hash-map` and `set` take them.
+fn clj_literalTable(pairs: List<any>) -> any = {
+    let entries = clj_tableFrom(pairs, 0, Map())
+    match wrapMul(mapLength(entries), 2) == length(pairs) {
+        true => CljTable { entries: entries }
+        false => clj_duplicateKey(pairs, 0, 2, Map())
+    }
+}
+fn clj_literalSet(items: List<any>) -> any = {
+    let built = clj_setOf(items)
+    match clj_count(built) {
+        size: int => match size == length(items) {
+            true => built
+            false => clj_duplicateKey(items, 0, 1, Map())
+        }
+        _ => built
+    }
+}
+fn clj_duplicateText(key: any) -> string = match key {
+    text: string => text
+    _v: CljNil => "null"
+    _ => clj_written(key)
+}
+fn clj_duplicateKey(items: List<any>, i: int, step: int, seen: Map<string, any>) -> any = {
+    let key = clj_at(items, i)
+    match mapContains(seen, clj_keyText(key)) || i >= length(items) {
+        true => clj_fail("IllegalArgumentException", "Duplicate key: ${clj_duplicateText(key)}")
+        false => clj_duplicateKey(items, wrapAdd(i, step), step, clj_withMember(seen, key))
+    }
+}
 fn clj_withMember(members: Map<string, any>, item: any) -> Map<string, any> = {
     let name = clj_keyText(item)
     match mapContains(members, name) {
